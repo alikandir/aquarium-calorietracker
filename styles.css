@@ -2903,6 +2903,7 @@ input[type='range'] {
   animation: modalFadeIn 220ms ease;
 }
 
+
 .fullscreen-tank-host {
   position: relative;
   width: 100%;
@@ -2960,28 +2961,7 @@ input[type='range'] {
   transform: scale(0.94);
 }
 
-.fullscreen-status-pill {
-  position: fixed;
-  left: 50%;
-  bottom: max(18px, calc(var(--safe-bottom) + 12px));
-  transform: translateX(-50%);
-  z-index: 74;
-  padding: 8px 16px;
-  border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  background: rgba(13, 43, 58, 0.48);
-  color: #f4fbfd;
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  font-size: 0.8rem;
-  font-weight: 500;
-  white-space: nowrap;
-  max-width: calc(100vw - 32px);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-variant-numeric: tabular-nums;
-  pointer-events: none;
-}
+
 
 /* Numeric Stability (tabular-nums across all calorie, macro, step, water, and weight readouts) */
 .ring-number,

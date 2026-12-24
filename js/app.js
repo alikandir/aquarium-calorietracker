@@ -118,8 +118,6 @@ const els = {
   fullscreenModal: $('aquarium-fullscreen-modal'),
   fullscreenTankHost: $('fullscreen-tank-host'),
   closeFullscreenBtn: $('close-fullscreen-btn'),
-  fullscreenKcalStatus: $('fullscreen-kcal-status'),
-  fullscreenWaterStatus: $('fullscreen-water-status'),
   tankDecorLayer: $('tank-decor-layer'),
   tankFishLayer: $('tank-fish-layer'),
   tankPelletLayer: $('tank-pellet-layer'),
