@@ -1,0 +1,3052 @@
+/* ==========================================================================
+   Akvaryum Günlüğü — Soft Pastel Aquatic Design System
+   Mobile-first (max 480px centered on desktop), iOS safe-area ready.
+   ========================================================================== */
+
+:root {
+  /* Palette (60-30-10 soft pastel aquatic) */
+  --bg-canvas: #eef6f8;
+  --bg-surface: #ffffff;
+  --bg-subtle: #e5f1f4;
+  --bg-input: #f4f9fb;
+
+  --ink-primary: #13313d;
+  --ink-secondary: #496875;
+  --ink-muted: #658390;
+
+  --accent-teal: #0e8fa3;
+  --accent-teal-dark: #0a7283;
+  --accent-soft: #e0f2f5;
+  --accent-amber: #cc832b;
+  --accent-amber-bg: #fdf5e8;
+  --accent-amber-border: rgba(204, 131, 43, 0.28);
+
+  --macro-protein: #2d9b8c;
+  --macro-fat: #d49a55;
+  --macro-carbs: #5b8cc8;
+  --macro-water: #2b9fd1;
+  --macro-steps: #43a186;
+
+  --border-hairline: rgba(19, 49, 61, 0.08);
+  --shadow-card: 0 6px 24px -10px rgba(15, 76, 92, 0.11);
+
+  --radius-card: 22px;
+  --radius-btn: 14px;
+  --radius-input: 14px;
+  --radius-tank: 20px;
+
+  --font-display: 'Bricolage Grotesque', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-body: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --nav-height: 60px;
+
+  --ease-calm: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html {
+  background-color: var(--bg-canvas);
+  color: var(--ink-primary);
+  font-family: var(--font-body);
+  font-size: 16px;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  background-color: var(--bg-canvas);
+  color: var(--ink-primary);
+  line-height: 1.5;
+  overflow-x: hidden;
+}
+
+/* Soft ambient water backdrop visible around 480px shell on desktop */
+.ambient-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 65% 45% at 15% 10%, rgba(169, 224, 236, 0.42), transparent 70%),
+    radial-gradient(ellipse 55% 40% at 88% 85%, rgba(188, 232, 224, 0.38), transparent 70%),
+    linear-gradient(180deg, #e7f3f7 0%, #f3f8fa 55%, #eaf3f5 100%);
+}
+
+.hidden {
+  display: none !important;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ==========================================================================
+   App Shell & Header
+   ========================================================================== */
+
+.app-shell {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 480px;
+  min-height: 100dvh;
+  margin: 0 auto;
+  padding: max(12px, var(--safe-top)) 16px calc(var(--nav-height) + var(--safe-bottom) + 28px);
+}
+
+.app-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 2px 14px;
+}
+
+.greeting-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.65rem;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  color: var(--ink-primary);
+  text-wrap: balance;
+}
+
+.header-meta {
+  margin: 4px 0 0;
+  font-size: 0.85rem;
+  color: var(--ink-secondary);
+}
+
+.meta-sep {
+  margin: 0 5px;
+  opacity: 0.5;
+}
+
+.muted-meta {
+  font-size: 0.82rem;
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
+
+/* Banners */
+.notice-strip {
+  margin-bottom: 10px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  font-size: 0.84rem;
+  text-align: center;
+}
+
+.notice-strip--amber {
+  background: var(--accent-amber-bg);
+  color: #8c5512;
+  border: 1px solid var(--accent-amber-border);
+}
+
+.ios-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding: 10px 12px 10px 14px;
+  background: rgba(255, 255, 255, 0.86);
+  border: 1px solid var(--border-hairline);
+  border-radius: 16px;
+}
+
+.ios-banner__text {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--ink-secondary);
+  line-height: 1.4;
+}
+
+/* ==========================================================================
+   Cards & Layout Spacing
+   ========================================================================== */
+
+.app-main {
+  display: block;
+}
+
+.tab-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  animation: panelFadeIn 220ms var(--ease-calm);
+}
+
+@keyframes panelFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.card {
+  background: var(--bg-surface);
+  border-radius: var(--radius-card);
+  padding: 18px;
+  box-shadow: var(--shadow-card);
+  border: 1px solid var(--border-hairline);
+}
+
+.card-header-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.card-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.08rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--ink-primary);
+}
+
+.card-subtitle {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.card-sub {
+  margin: 4px 0 0;
+  font-size: 0.84rem;
+  color: var(--ink-secondary);
+  line-height: 1.45;
+}
+
+.divider-line {
+  height: 1px;
+  background: var(--border-hairline);
+  margin: 16px 0;
+}
+
+/* ==========================================================================
+   Living Aquarium Tank
+   ========================================================================== */
+
+.aquarium-card {
+  padding: 14px 14px 16px;
+}
+
+.aquarium-stage-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 4px 10px;
+  font-size: 0.82rem;
+  color: var(--ink-secondary);
+}
+
+.aquarium-meta-stack {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 1px;
+}
+
+.aquarium-meta-line {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.aquarium-meta-sub {
+  display: flex;
+  align-items: center;
+  font-size: 0.74rem;
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
+
+.collection-pill-btn {
+  flex-shrink: 0;
+  min-height: 38px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(14, 143, 163, 0.22);
+  background: #edf7f9;
+  color: var(--accent-teal-dark);
+  font-size: 0.78rem;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background-color 160ms ease, transform 140ms var(--ease-calm), border-color 160ms ease;
+}
+
+.collection-pill-btn:hover {
+  background: #ddf0f4;
+  border-color: rgba(14, 143, 163, 0.34);
+}
+
+.collection-pill-btn:active {
+  transform: scale(0.97);
+}
+
+#aquarium-fish-name {
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.aquarium-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.expand-tank-btn {
+  width: 38px;
+  height: 38px;
+  border-radius: 999px;
+  border: 1px solid rgba(14, 143, 163, 0.22);
+  background: #edf7f9;
+  color: var(--accent-teal-dark);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: background-color 160ms ease, transform 140ms var(--ease-calm), border-color 160ms ease;
+}
+
+.expand-tank-btn:hover {
+  background: #ddf0f4;
+  border-color: rgba(14, 143, 163, 0.34);
+}
+
+.expand-tank-btn:active {
+  transform: scale(0.95);
+}
+
+.aquarium-tank-slot {
+  position: relative;
+  min-height: 214px;
+  border-radius: var(--radius-tank);
+}
+
+.aquarium-tank {
+  position: relative;
+  height: 214px;
+  width: 100%;
+  border-radius: var(--radius-tank);
+  overflow: hidden;
+  cursor: pointer;
+  user-select: none;
+  touch-action: manipulation;
+  background: linear-gradient(180deg, #b8eaf4 0%, #6ac2d9 52%, #3a96b3 100%);
+  box-shadow: inset 0 2px 14px rgba(10, 66, 84, 0.14);
+}
+
+.tank-water {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 80% 40% at 50% 0%, rgba(255, 255, 255, 0.42), transparent 68%),
+    linear-gradient(180deg, #bcecf6 0%, #71c8df 48%, #3f9cb8 100%);
+  transition: filter 450ms ease, background 450ms ease;
+}
+
+/* Water top surface shimmer */
+.tank-caustics {
+  position: absolute;
+  top: 0;
+  left: -10%;
+  right: -10%;
+  height: 26px;
+  background: radial-gradient(ellipse 50% 100% at 50% 0%, rgba(255, 255, 255, 0.45), transparent 78%);
+  animation: surfaceWave 6s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+
+@keyframes surfaceWave {
+  from { transform: translateX(-3%) scaleY(0.95); opacity: 0.7; }
+  to { transform: translateX(3%) scaleY(1.1); opacity: 1; }
+}
+
+/* Sunbeams (brighter on workout days!) */
+.tank-sunbeams {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.55;
+  transition: opacity 400ms ease;
+}
+
+.aquarium-tank.is-workout .tank-sunbeams {
+  opacity: 0.95;
+}
+
+.sunbeam {
+  position: absolute;
+  top: -12%;
+  width: 66px;
+  height: 120%;
+  background: linear-gradient(180deg, rgba(255, 252, 232, 0.48) 0%, rgba(255, 255, 255, 0) 88%);
+  transform: rotate(17deg);
+  transform-origin: top center;
+  animation: rayDrift 9s ease-in-out infinite alternate;
+}
+
+.sunbeam--1 { left: 12%; width: 58px; animation-delay: 0s; }
+.sunbeam--2 { left: 42%; width: 82px; animation-delay: -3s; }
+.sunbeam--3 { left: 72%; width: 50px; animation-delay: -5.5s; }
+
+@keyframes rayDrift {
+  from { transform: rotate(15deg) translateX(-4px); }
+  to { transform: rotate(20deg) translateX(8px); }
+}
+
+/* Subtle Local Time-of-Day Lighting (always overridden when murk/overfeed is active) */
+.aquarium-tank[data-time-of-day="morning"] .tank-water {
+  background:
+    radial-gradient(ellipse 80% 42% at 35% 0%, rgba(255, 255, 255, 0.56), transparent 68%),
+    linear-gradient(180deg, #cef4f8 0%, #83d6e2 48%, #47abc2 100%);
+}
+
+.aquarium-tank[data-time-of-day="morning"] .sunbeam {
+  background: linear-gradient(180deg, rgba(245, 255, 252, 0.56) 0%, rgba(255, 255, 255, 0) 88%);
+}
+
+.aquarium-tank[data-time-of-day="sunset"] .tank-water {
+  background:
+    radial-gradient(ellipse 75% 42% at 72% 0%, rgba(255, 214, 178, 0.52), transparent 70%),
+    linear-gradient(180deg, #c7e2ec 0%, #7cb8cc 46%, #417d9d 100%);
+}
+
+.aquarium-tank[data-time-of-day="sunset"] .sunbeam {
+  background: linear-gradient(180deg, rgba(255, 218, 172, 0.52) 0%, rgba(255, 200, 150, 0) 88%);
+}
+
+.aquarium-tank[data-time-of-day="night"] .tank-water {
+  background:
+    radial-gradient(ellipse 68% 40% at 50% 0%, rgba(168, 208, 240, 0.28), transparent 68%),
+    linear-gradient(180deg, #1f4f6b 0%, #1a3d5a 52%, #132c45 100%);
+}
+
+.aquarium-tank[data-time-of-day="night"] .tank-caustics {
+  opacity: 0.35;
+}
+
+.aquarium-tank[data-time-of-day="night"] .tank-sunbeams {
+  opacity: 0.36;
+}
+
+.aquarium-tank[data-time-of-day="night"] .sunbeam {
+  background: linear-gradient(180deg, rgba(196, 224, 255, 0.34) 0%, rgba(160, 200, 240, 0) 86%);
+}
+
+.aquarium-tank[data-time-of-day="night"] .sunbeam--1,
+.aquarium-tank[data-time-of-day="night"] .sunbeam--3 {
+  opacity: 0.16;
+}
+
+.aquarium-tank[data-time-of-day="night"] .tank-sand {
+  filter: brightness(0.68) saturate(0.85);
+}
+
+.aquarium-tank[data-time-of-day="night"] .tank-plants,
+.aquarium-tank[data-time-of-day="night"] .tank-plants-bg {
+  filter: brightness(0.72) saturate(0.85);
+}
+
+.aquarium-tank[data-time-of-day="night"]:not([data-murk="3"]):not([data-murk="4"]) .tank-decor--glowing_plant {
+  animation: decorNightBiolum 3.8s ease-in-out infinite alternate;
+}
+
+@keyframes decorNightBiolum {
+  from {
+    transform: rotate(-2deg) scale(1);
+    filter: drop-shadow(0 0 8px rgba(108, 245, 212, 0.72)) drop-shadow(0 0 18px rgba(84, 222, 200, 0.44));
+  }
+  to {
+    transform: rotate(2.5deg) scale(1.04);
+    filter: drop-shadow(0 0 14px rgba(145, 255, 232, 0.92)) drop-shadow(0 0 28px rgba(96, 235, 210, 0.58));
+  }
+}
+
+/* Soft Background Seaweed Silhouette Layer (depth behind swimming fish) */
+.tank-plants-bg {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 18px;
+  height: 128px;
+  z-index: 1;
+  pointer-events: none;
+  opacity: 0.42;
+}
+
+.plant-bg {
+  position: absolute;
+  bottom: 0;
+  border-radius: 90% 90% 25% 25%;
+  transform-origin: bottom center;
+  background: linear-gradient(180deg, rgba(132, 204, 194, 0.75) 0%, rgba(74, 148, 146, 0.55) 100%);
+  animation: plantSway 6.6s ease-in-out infinite alternate;
+}
+
+.plant-bg--1 { left: 8%; width: 18px; height: 92px; animation-delay: -1.1s; }
+.plant-bg--2 { left: 26%; width: 14px; height: 68px; animation-delay: -3.2s; }
+.plant-bg--3 { right: 32%; width: 16px; height: 74px; animation-delay: -2.0s; }
+.plant-bg--4 { right: 6%; width: 20px; height: 96px; animation-delay: -4.1s; }
+
+/* Swaying Plants */
+.tank-plants {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 20px;
+  height: 110px;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.plant {
+  position: absolute;
+  bottom: 0;
+  width: 12px;
+  border-radius: 90% 90% 25% 25%;
+  transform-origin: bottom center;
+  animation: plantSway 4.8s ease-in-out infinite alternate;
+}
+
+.plant--left-a {
+  left: 22px;
+  height: 76px;
+  width: 13px;
+  background: linear-gradient(180deg, #5ec49f 0%, #2d876f 100%);
+  animation-duration: 5.2s;
+}
+
+.plant--left-b {
+  left: 38px;
+  height: 56px;
+  width: 10px;
+  background: linear-gradient(180deg, #74cfa8 0%, #37997e 100%);
+  animation-duration: 4.1s;
+  animation-delay: -1.4s;
+}
+
+.plant--mid {
+  left: 48%;
+  height: 44px;
+  width: 11px;
+  background: linear-gradient(180deg, #62c1a4 0%, #2d7d6e 100%);
+  opacity: 0.72;
+  animation-duration: 5.8s;
+  animation-delay: -2.2s;
+}
+
+.plant--right-a {
+  right: 26px;
+  height: 82px;
+  width: 14px;
+  background: linear-gradient(180deg, #59be9b 0%, #297a66 100%);
+  animation-duration: 4.9s;
+  animation-delay: -0.9s;
+}
+
+.plant--right-b {
+  right: 45px;
+  height: 52px;
+  width: 10px;
+  background: linear-gradient(180deg, #77d1ad 0%, #3c9b82 100%);
+  animation-duration: 4.4s;
+  animation-delay: -2.8s;
+}
+
+@keyframes plantSway {
+  from { transform: rotate(-7deg); }
+  to { transform: rotate(7deg); }
+}
+
+/* Sand Floor & Pebbles */
+.tank-sand {
+  position: absolute;
+  left: -4%;
+  right: -4%;
+  bottom: -6px;
+  height: 36px;
+  background: linear-gradient(180deg, #efe2c6 0%, #d9c39b 100%);
+  border-radius: 52% 48% 0 0 / 22px 18px 0 0;
+  pointer-events: none;
+}
+
+.pebble {
+  position: absolute;
+  bottom: 10px;
+  border-radius: 50%;
+  background: rgba(146, 128, 102, 0.42);
+}
+
+.pebble--1 { left: 16%; width: 16px; height: 9px; }
+.pebble--2 { left: 32%; width: 10px; height: 6px; bottom: 13px; background: rgba(255, 250, 240, 0.55); }
+.pebble--3 { right: 24%; width: 20px; height: 10px; }
+.pebble--4 { right: 12%; width: 11px; height: 6px; bottom: 14px; background: rgba(120, 146, 142, 0.45); }
+
+/* Permanent Milestone Decorations Layer (sits on sandbed/edges, behind fish) */
+.tank-decor-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.tank-decor {
+  position: absolute;
+  display: inline-flex;
+  align-items: flex-end;
+  justify-content: center;
+  pointer-events: none;
+  filter: drop-shadow(0 2px 4px rgba(13, 52, 64, 0.22));
+}
+
+.decor-svg {
+  display: block;
+}
+
+.tank-decor--shell {
+  left: 42%;
+  bottom: 13px;
+  transform: translateX(-50%);
+}
+
+.tank-decor--coral {
+  right: 11%;
+  bottom: 14px;
+}
+
+.tank-decor--glowing_plant {
+  left: 52px;
+  bottom: 20px;
+  transform-origin: bottom center;
+  animation: decorGlowPulse 4.6s ease-in-out infinite alternate;
+}
+
+.tank-decor--pearl_clam {
+  right: 27%;
+  bottom: 13px;
+  animation: decorShimmer 5.2s ease-in-out infinite alternate;
+}
+
+@keyframes decorGlowPulse {
+  from {
+    transform: rotate(-2deg) scale(1);
+    filter: drop-shadow(0 0 4px rgba(124, 235, 208, 0.42));
+  }
+  to {
+    transform: rotate(2.5deg) scale(1.03);
+    filter: drop-shadow(0 0 11px rgba(145, 245, 222, 0.72));
+  }
+}
+
+@keyframes decorShimmer {
+  from {
+    filter: drop-shadow(0 2px 4px rgba(13, 52, 64, 0.2));
+  }
+  to {
+    filter: drop-shadow(0 0 8px rgba(235, 224, 255, 0.72));
+  }
+}
+
+/* Fish Layer */
+.tank-fish-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.fish-actor {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: auto;
+  cursor: pointer;
+  border: 0;
+  background: transparent;
+  padding: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  will-change: transform;
+  transform-origin: center center;
+}
+
+.fish-actor:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: 2px;
+  border-radius: 50%;
+}
+
+.fish-sprite-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 280ms var(--ease-calm);
+}
+
+.fish-actor.is-facing-left .fish-sprite-wrap {
+  transform: scaleX(-1);
+}
+
+.fish-actor.is-dead .fish-sprite-wrap {
+  transform: rotate(180deg);
+  filter: saturate(0.45) opacity(0.78);
+}
+
+.fish-actor.is-dead.is-facing-left .fish-sprite-wrap {
+  transform: scaleX(-1) rotate(180deg);
+}
+
+.fish-actor.is-egg .fish-sprite-wrap {
+  animation: eggGentlePulse 2.8s ease-in-out infinite;
+}
+
+@keyframes eggGentlePulse {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-4px) scale(1.04); }
+}
+
+.fish-actor.is-egg.is-dead .fish-sprite-wrap {
+  animation: none;
+  filter: grayscale(0.5) opacity(0.65);
+}
+
+/* Overfeeding plump & sluggish states (separate from death) */
+.fish-actor.is-plump-mod:not(.is-egg):not(.is-dead) .fish-sprite-wrap {
+  transform: scale(1.09, 1.13);
+  filter: saturate(0.9);
+}
+
+.fish-actor.is-plump-mod.is-facing-left:not(.is-egg):not(.is-dead) .fish-sprite-wrap {
+  transform: scaleX(-1) scale(1.09, 1.13);
+}
+
+.fish-actor.is-plump-heavy:not(.is-egg):not(.is-dead) .fish-sprite-wrap {
+  transform: scale(1.14, 1.18);
+  filter: saturate(0.76) brightness(0.95);
+}
+
+.fish-actor.is-plump-heavy.is-facing-left:not(.is-egg):not(.is-dead) .fish-sprite-wrap {
+  transform: scaleX(-1) scale(1.14, 1.18);
+}
+
+.fish-tired-badge {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  font-size: 0.64rem;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.01em;
+  padding: 2px 5px;
+  border-radius: 999px;
+  background: rgba(253, 245, 232, 0.94);
+  color: #8f4f1c;
+  border: 1px solid rgba(184, 102, 48, 0.28);
+  box-shadow: 0 2px 6px rgba(19, 49, 61, 0.14);
+  pointer-events: none;
+}
+
+/* Sinking / resting uneaten food pellets */
+.tank-pellet-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.food-pellet {
+  position: absolute;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #d9a063 0%, #8f5a29 100%);
+  box-shadow: 0 1px 2px rgba(48, 30, 12, 0.35);
+  opacity: 0.92;
+}
+
+.food-pellet.is-sinking {
+  animation: pelletSink var(--sink-dur, 4.6s) ease-in-out infinite;
+}
+
+@keyframes pelletSink {
+  0% {
+    transform: translateY(-38px) translateX(0);
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.88;
+  }
+  82% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translateY(0) translateX(var(--pellet-drift, 4px));
+    opacity: 0.82;
+  }
+}
+
+.fish-svg,
+.fish-img {
+  display: block;
+  pointer-events: none;
+  filter: drop-shadow(0 3px 5px rgba(13, 60, 76, 0.2));
+}
+
+/* Bubbles & Tap Ripples */
+.tank-bubble-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.bubble {
+  position: absolute;
+  bottom: 24px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 30% 30%, rgba(255, 255, 255, 0.85), rgba(255, 255, 255, 0.14));
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  animation: bubbleRise var(--dur, 4s) ease-in forwards;
+}
+
+.bubble--ambient {
+  animation-iteration-count: infinite;
+  animation-timing-function: ease-in-out;
+}
+
+@keyframes bubbleRise {
+  0% {
+    transform: translateY(0) translateX(0) scale(0.75);
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.85;
+  }
+  50% {
+    transform: translateY(-95px) translateX(var(--drift, 8px)) scale(0.95);
+    opacity: 0.72;
+  }
+  100% {
+    transform: translateY(-210px) translateX(calc(var(--drift, 8px) * -0.5)) scale(1.08);
+    opacity: 0;
+  }
+}
+
+.bubble--micro {
+  opacity: 0.52;
+  background: radial-gradient(circle at 30% 30%, rgba(255, 255, 255, 0.8), rgba(255, 255, 255, 0.1));
+  border-color: rgba(255, 255, 255, 0.36);
+}
+
+.bubble--sparkle {
+  animation: sparkleBubbleRise var(--dur, 1.8s) ease-out forwards;
+  box-shadow: 0 0 6px rgba(255, 255, 255, 0.65);
+}
+
+@keyframes sparkleBubbleRise {
+  0% {
+    transform: translateY(0) translateX(0) scale(0.6);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.95;
+  }
+  100% {
+    transform: translateY(var(--rise, -220px)) translateX(var(--drift, 14px)) scale(1.1);
+    opacity: 0;
+  }
+}
+
+.tank-ripple--sparkle {
+  border-color: rgba(220, 252, 255, 0.86);
+  animation: rippleSparkle 900ms var(--ease-calm) forwards;
+}
+
+@keyframes rippleSparkle {
+  from {
+    transform: scale(0.6);
+    opacity: 0.9;
+  }
+  to {
+    transform: scale(6.5);
+    opacity: 0;
+  }
+}
+
+/* Celebratory filter sheen when water reaches 100% */
+.aquarium-tank.is-filter-sparkle::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+  background: linear-gradient(
+    115deg,
+    transparent 20%,
+    rgba(225, 252, 255, 0.42) 48%,
+    rgba(255, 255, 255, 0.56) 52%,
+    transparent 80%
+  );
+  animation: filterSheenSweep 1.5s var(--ease-calm) forwards;
+}
+
+@keyframes filterSheenSweep {
+  from {
+    transform: translateX(-100%);
+    opacity: 0.9;
+  }
+  to {
+    transform: translateX(100%);
+    opacity: 0;
+  }
+}
+
+.tank-ripple {
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  margin-left: -11px;
+  margin-top: -11px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.75);
+  pointer-events: none;
+  animation: rippleExpand 700ms var(--ease-calm) forwards;
+}
+
+@keyframes rippleExpand {
+  from {
+    transform: scale(0.4);
+    opacity: 0.9;
+  }
+  to {
+    transform: scale(3.4);
+    opacity: 0;
+  }
+}
+
+/* Murkiness & Algae Overlays (daysGap 0..5) */
+.tank-murk-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 500ms ease, background 500ms ease;
+}
+
+.aquarium-tank[data-murk="1"] .tank-murk-layer {
+  opacity: 0.24;
+  background: linear-gradient(180deg, rgba(164, 184, 152, 0.5), rgba(112, 146, 118, 0.75));
+}
+
+.aquarium-tank[data-murk="2"] .tank-murk-layer {
+  opacity: 0.44;
+  background: linear-gradient(180deg, rgba(124, 156, 108, 0.65), rgba(78, 118, 86, 0.85));
+}
+
+.aquarium-tank[data-murk="3"] .tank-murk-layer {
+  opacity: 0.62;
+  background: linear-gradient(180deg, rgba(98, 128, 82, 0.75), rgba(58, 88, 60, 0.92));
+}
+
+.aquarium-tank[data-murk="4"] .tank-murk-layer {
+  opacity: 0.68;
+  background: linear-gradient(180deg, rgba(84, 106, 80, 0.72), rgba(48, 72, 56, 0.9));
+}
+
+/* Overfeeding warm green/amber & heavy greenish-brown tints */
+.aquarium-tank[data-overfeed="1"]:not([data-murk="3"]):not([data-murk="4"]) .tank-murk-layer {
+  opacity: 0.24;
+  background: linear-gradient(180deg, rgba(196, 178, 122, 0.48), rgba(146, 140, 88, 0.72));
+}
+
+/* Water target reached (100%+) softens light overfeeding haze (filter boost) */
+.aquarium-tank[data-overfeed="1"][data-water-filter="boosted"]:not([data-murk="2"]):not([data-murk="3"]):not([data-murk="4"]) .tank-murk-layer {
+  opacity: 0.12;
+  background: linear-gradient(180deg, rgba(182, 206, 192, 0.36), rgba(136, 168, 148, 0.54));
+}
+
+.aquarium-tank[data-overfeed="2"]:not([data-murk="4"]) .tank-murk-layer {
+  opacity: 0.48;
+  background: linear-gradient(180deg, rgba(164, 166, 86, 0.64), rgba(114, 118, 56, 0.88));
+}
+
+.aquarium-tank[data-overfeed="3"]:not([data-murk="4"]) .tank-murk-layer {
+  opacity: 0.68;
+  background: linear-gradient(180deg, rgba(116, 112, 58, 0.78), rgba(76, 70, 36, 0.94));
+}
+
+.tank-algae-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 500ms ease;
+  background:
+    radial-gradient(ellipse 36% 26% at 0% 88%, rgba(74, 124, 62, 0.65), transparent 72%),
+    radial-gradient(ellipse 32% 28% at 100% 90%, rgba(68, 116, 58, 0.62), transparent 72%),
+    radial-gradient(ellipse 26% 18% at 18% 0%, rgba(92, 134, 70, 0.34), transparent 70%),
+    radial-gradient(ellipse 28% 20% at 88% 4%, rgba(82, 124, 64, 0.32), transparent 70%);
+}
+
+.aquarium-tank[data-murk="1"] .tank-algae-layer { opacity: 0.16; }
+.aquarium-tank[data-murk="2"] .tank-algae-layer { opacity: 0.56; }
+.aquarium-tank[data-murk="3"] .tank-algae-layer { opacity: 0.92; }
+.aquarium-tank[data-murk="4"] .tank-algae-layer { opacity: 0.96; }
+.aquarium-tank[data-overfeed="2"] .tank-algae-layer { opacity: 0.64; }
+.aquarium-tank[data-overfeed="3"] .tank-algae-layer { opacity: 0.94; }
+
+/* Ensure murkiness / overfeeding always dims sunbeams & moonlight unmistakably */
+.aquarium-tank[data-murk="2"] .tank-sunbeams,
+.aquarium-tank[data-murk="3"] .tank-sunbeams,
+.aquarium-tank[data-murk="4"] .tank-sunbeams,
+.aquarium-tank[data-overfeed="2"] .tank-sunbeams,
+.aquarium-tank[data-overfeed="3"] .tank-sunbeams {
+  opacity: 0.1;
+}
+
+.tank-glass-glare {
+  position: absolute;
+  inset: 0;
+  z-index: 7;
+  pointer-events: none;
+  border-radius: var(--radius-tank);
+  overflow: hidden;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    inset 0 -10px 24px rgba(13, 52, 64, 0.16);
+}
+
+/* Subtle diagonal glass reflection in top-left corner */
+.tank-glass-glare::before {
+  content: '';
+  position: absolute;
+  top: -18%;
+  left: -12%;
+  width: 58%;
+  height: 70%;
+  background: linear-gradient(
+    132deg,
+    rgba(255, 255, 255, 0.24) 0%,
+    rgba(255, 255, 255, 0.08) 38%,
+    rgba(255, 255, 255, 0) 68%
+  );
+  transform: rotate(-6deg);
+  pointer-events: none;
+}
+
+/* Calm Reset Banner when dead */
+.tank-reset-overlay {
+  position: absolute;
+  inset: 14px;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 16px;
+  border-radius: 16px;
+  background: rgba(246, 251, 252, 0.9);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(19, 49, 61, 0.1);
+}
+
+.tank-reset-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.tank-reset-text {
+  margin: 6px 0 14px;
+  font-size: 0.83rem;
+  color: var(--ink-secondary);
+  max-width: 280px;
+}
+
+.aquarium-caption {
+  margin: 10px 4px 0;
+  font-size: 0.82rem;
+  color: var(--ink-secondary);
+  line-height: 1.4;
+}
+
+.aquarium-caption.is-overfeed-light {
+  color: #8f5b18;
+  font-weight: 500;
+}
+
+.aquarium-caption.is-overfeed-mod {
+  color: #9e4f1e;
+  font-weight: 500;
+}
+
+.aquarium-caption.is-overfeed-heavy {
+  color: #9e3f2d;
+  font-weight: 600;
+}
+
+.sim-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: var(--accent-amber-bg);
+  border: 1px solid var(--accent-amber-border);
+  font-size: 0.8rem;
+  color: #8a5314;
+}
+
+/* ==========================================================================
+   Calorie Ring & Macro Progress Bars
+   ========================================================================== */
+
+.calorie-top {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  margin-bottom: 18px;
+}
+
+.ring-wrap {
+  position: relative;
+  width: 112px;
+  height: 112px;
+  flex-shrink: 0;
+}
+
+.calorie-ring {
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+
+.ring-track {
+  fill: none;
+  stroke: var(--bg-subtle);
+  stroke-width: 10;
+}
+
+.ring-progress {
+  fill: none;
+  stroke: var(--accent-teal);
+  stroke-width: 10;
+  stroke-linecap: round;
+  stroke-dasharray: 314.159;
+  stroke-dashoffset: 314.159;
+  transition: stroke-dashoffset 450ms var(--ease-calm), stroke 300ms ease;
+}
+
+.ring-progress.is-gentle-over {
+  stroke: var(--accent-amber);
+}
+
+.ring-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+.ring-number {
+  font-family: var(--font-display);
+  font-size: 1.38rem;
+  font-weight: 700;
+  line-height: 1.05;
+  color: var(--ink-primary);
+}
+
+.ring-label {
+  margin-top: 2px;
+  font-size: 0.72rem;
+  color: var(--ink-muted);
+}
+
+.calorie-stats {
+  min-width: 0;
+  flex: 1;
+}
+
+.calorie-ratio {
+  margin: 4px 0 6px;
+  font-size: 0.98rem;
+  color: var(--ink-secondary);
+}
+
+.calorie-ratio strong {
+  font-family: var(--font-display);
+  font-size: 1.2rem;
+  color: var(--ink-primary);
+}
+
+.calorie-helper {
+  margin: 0;
+  font-size: 0.84rem;
+  color: var(--ink-secondary);
+  line-height: 1.4;
+}
+
+.calorie-helper.is-gentle-over {
+  color: #9b5f18;
+  font-weight: 500;
+}
+
+.weekly-balance-note {
+  margin: 7px 0 0;
+  padding-top: 7px;
+  border-top: 1px solid var(--border-hairline);
+  font-size: 0.81rem;
+  font-weight: 500;
+  color: var(--accent-teal-dark);
+  line-height: 1.38;
+}
+
+.weekly-balance-note.is-weekly-over {
+  color: #a44930;
+  font-weight: 600;
+}
+
+.stat-note--weekly {
+  margin-top: 4px;
+  line-height: 1.35;
+  color: var(--accent-teal-dark);
+  font-weight: 500;
+}
+
+.stat-note--weekly.is-weekly-over {
+  color: #a44930;
+  font-weight: 600;
+}
+
+.target-breakdown-line {
+  margin: -4px 0 14px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--bg-input);
+  color: var(--ink-secondary);
+  font-size: 0.8rem;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.step-bonus-note.is-bonus-active {
+  color: #1f6b55;
+  font-weight: 600;
+}
+
+.preset-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.preset-chip {
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(19, 49, 61, 0.12);
+  background: var(--bg-input);
+  color: var(--ink-primary);
+  font-size: 0.82rem;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background-color 160ms ease, border-color 160ms ease, transform 140ms var(--ease-calm);
+}
+
+.preset-chip:hover {
+  background: var(--accent-soft);
+  border-color: rgba(14, 143, 163, 0.28);
+}
+
+.preset-chip:active {
+  transform: scale(0.97);
+}
+
+.stack-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.macro-sub-line {
+  margin: 0;
+  font-size: 0.76rem;
+  color: var(--ink-muted);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.macro-sub-line.is-gentle-over {
+  color: #9b5f18;
+  font-weight: 600;
+}
+
+/* Compact 2-Column Summary Tiles on Bugün */
+.summary-tiles-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.summary-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  gap: 4px;
+  min-height: 82px;
+  padding: 14px 16px;
+  border-radius: var(--radius-card);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  box-shadow: var(--shadow-card);
+  transition: transform 140ms var(--ease-calm), background-color 180ms ease;
+}
+
+.summary-tile:hover {
+  background: #f8fcfd;
+}
+
+.summary-tile:active {
+  transform: scale(0.98);
+}
+
+.tile-label {
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--ink-secondary);
+}
+
+.tile-value {
+  font-family: var(--font-display);
+  font-size: 1.04rem;
+  font-weight: 600;
+  color: var(--ink-primary);
+  line-height: 1.2;
+}
+
+.tile-sub {
+  font-size: 0.78rem;
+  color: var(--ink-muted);
+}
+
+.tile-sub.is-bonus-active {
+  color: #1f6b55;
+  font-weight: 600;
+}
+
+.compact-card {
+  padding: 14px 18px;
+}
+
+.compact-head {
+  align-items: center;
+  margin-bottom: 4px;
+}
+
+/* Segmented Control at top of Ekle Tab */
+.add-segmented {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+  padding: 4px;
+  border-radius: 16px;
+  background: var(--bg-subtle);
+}
+
+.add-seg-btn {
+  min-height: 44px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--ink-secondary);
+  font-size: 0.88rem;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background-color 180ms ease, color 180ms ease, box-shadow 180ms ease;
+}
+
+.add-seg-btn.is-active {
+  background: #ffffff;
+  color: var(--ink-primary);
+  box-shadow: 0 2px 8px -2px rgba(19, 49, 61, 0.12);
+}
+
+.add-subpanel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.steps-save-btn {
+  margin-top: 6px;
+}
+
+/* Macro Details Collapsed Drawer Toggle on Bugün */
+.macro-toggle-btn {
+  width: 100%;
+  min-height: 40px;
+  padding: 6px 12px;
+  border-radius: 12px;
+  border: 1px dashed rgba(19, 49, 61, 0.14);
+  background: transparent;
+  color: var(--ink-secondary);
+  font-size: 0.84rem;
+  font-weight: 600;
+  transition: background-color 160ms ease, color 160ms ease;
+}
+
+.macro-toggle-btn:hover {
+  background: var(--bg-input);
+  color: var(--ink-primary);
+}
+
+.macro-drawer {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-hairline);
+  animation: panelFadeIn 180ms var(--ease-calm);
+}
+
+/* Bugün / Dün Target Date Selector in Ekle */
+.add-date-bar {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.add-date-btn {
+  min-height: 46px;
+  padding: 6px 12px;
+  border-radius: 14px;
+  border: 1px solid var(--border-hairline);
+  background: rgba(255, 255, 255, 0.72);
+  color: var(--ink-secondary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.add-date-btn.is-active {
+  background: #ffffff;
+  color: var(--accent-teal-dark);
+  border-color: rgba(14, 143, 163, 0.34);
+  box-shadow: 0 3px 10px -4px rgba(14, 143, 163, 0.22);
+}
+
+.add-date-sub {
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--ink-muted);
+}
+
+.add-date-btn.is-active .add-date-sub {
+  color: var(--accent-teal);
+}
+
+.yesterday-banner {
+  margin: -6px 0 0;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--accent-amber-bg);
+  border: 1px solid var(--accent-amber-border);
+  color: #8a5314;
+  font-size: 0.82rem;
+  font-weight: 500;
+  text-align: center;
+}
+
+/* Favorites & Recent Quick-Add Strip */
+.quick-meals-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.quick-meals-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.quick-meals-title {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--ink-secondary);
+}
+
+.copy-yesterday-btn {
+  min-height: 36px;
+  padding: 4px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(14, 143, 163, 0.26);
+  background: var(--accent-soft);
+  color: var(--accent-teal-dark);
+  font-size: 0.78rem;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background-color 160ms ease, opacity 160ms ease;
+}
+
+.copy-yesterday-btn:hover:not(:disabled) {
+  background: #cfe9ee;
+}
+
+.quick-meals-strip {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+
+.quick-meals-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.quick-chip-group {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  border-radius: 12px;
+  border: 1px solid rgba(19, 49, 61, 0.11);
+  background: var(--bg-input);
+  overflow: hidden;
+}
+
+.quick-chip-group.is-fav {
+  background: #edf8f6;
+  border-color: rgba(45, 155, 140, 0.28);
+}
+
+.quick-chip-add {
+  min-height: 40px;
+  padding: 4px 10px 4px 12px;
+  border: 0;
+  background: transparent;
+  color: var(--ink-primary);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.82rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.quick-chip-add:active {
+  background: rgba(14, 143, 163, 0.08);
+}
+
+.quick-chip-kcal {
+  font-size: 0.76rem;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.quick-chip-star {
+  min-width: 34px;
+  min-height: 40px;
+  padding: 0 8px 0 4px;
+  border: 0;
+  border-left: 1px solid rgba(19, 49, 61, 0.07);
+  background: transparent;
+  color: var(--ink-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.quick-chip-star.is-active {
+  color: #cc832b;
+}
+
+/* Gentle Home-Cooking Portion Guide */
+.portion-guide {
+  border-radius: 12px;
+  background: #f5fafb;
+  border: 1px solid rgba(19, 49, 61, 0.07);
+}
+
+.portion-guide__summary {
+  padding: 8px 12px;
+  cursor: pointer;
+  list-style: none;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--ink-secondary);
+}
+
+.portion-guide__summary::-webkit-details-marker {
+  display: none;
+}
+
+.portion-guide__body {
+  padding: 0 12px 10px;
+  font-size: 0.78rem;
+  color: var(--ink-secondary);
+  line-height: 1.45;
+}
+
+.portion-guide__body p {
+  margin: 0;
+}
+
+.portion-guide__calm {
+  margin-top: 4px !important;
+  color: var(--ink-muted);
+  font-style: italic;
+}
+
+/* Cycle / Water Retention Friendly Toggle Pill */
+.cycle-toggle-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(107, 117, 194, 0.24);
+  background: #f4f5fc;
+  cursor: pointer;
+  transition: border-color 160ms ease, background-color 160ms ease;
+}
+
+.cycle-toggle-input {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.cycle-toggle-pill {
+  position: relative;
+  width: 44px;
+  height: 26px;
+  border-radius: 999px;
+  background: #cfd5e8;
+  flex-shrink: 0;
+  transition: background-color 200ms ease;
+}
+
+.cycle-toggle-pill::before {
+  content: '';
+  position: absolute;
+  left: 3px;
+  top: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 2px 5px rgba(19, 49, 61, 0.14);
+  transition: transform 200ms var(--ease-calm);
+}
+
+.cycle-toggle-input:checked + .cycle-toggle-pill {
+  background: #6d78c9;
+}
+
+.cycle-toggle-input:checked + .cycle-toggle-pill::before {
+  transform: translateX(18px);
+}
+
+.cycle-toggle-input:focus-visible + .cycle-toggle-pill {
+  outline: 2px solid #6d78c9;
+  outline-offset: 2px;
+}
+
+.cycle-toggle-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.cycle-toggle-title {
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: #363d73;
+}
+
+.cycle-toggle-sub {
+  font-size: 0.77rem;
+  color: #5b628d;
+  line-height: 1.35;
+}
+
+.macro-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.macro-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.macro-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.84rem;
+}
+
+.macro-name {
+  font-weight: 500;
+  color: var(--ink-primary);
+}
+
+.macro-val {
+  color: var(--ink-secondary);
+}
+
+.macro-val strong {
+  color: var(--ink-primary);
+  font-weight: 600;
+}
+
+.macro-sub {
+  font-size: 0.76rem;
+  color: var(--ink-muted);
+}
+
+.bar-track {
+  width: 100%;
+  height: 9px;
+  border-radius: 999px;
+  background: var(--bg-subtle);
+  overflow: hidden;
+}
+
+.bar-track--tall {
+  height: 12px;
+  margin-bottom: 14px;
+}
+
+.bar-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: inherit;
+  transition: width 380ms var(--ease-calm), background-color 280ms ease;
+}
+
+.bar-fill--protein { background: var(--macro-protein); }
+.bar-fill--fat { background: var(--macro-fat); }
+.bar-fill--carbs { background: var(--macro-carbs); }
+.bar-fill--water { background: var(--macro-water); }
+.bar-fill--steps { background: var(--macro-steps); }
+.bar-fill.is-gentle-over { background: var(--accent-amber); }
+
+/* ==========================================================================
+   Controls, Buttons & Inputs (min-height 44px, 16px+ inputs for iOS)
+   ========================================================================== */
+
+button,
+input,
+textarea {
+  font-family: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--accent-teal);
+  outline-offset: 2px;
+}
+
+.btn {
+  min-height: 46px;
+  padding: 10px 18px;
+  border-radius: var(--radius-btn);
+  border: 1px solid transparent;
+  font-size: 0.94rem;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  white-space: nowrap;
+  transition: transform 140ms var(--ease-calm), background-color 180ms ease, opacity 180ms ease;
+}
+
+.btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.btn--full {
+  width: 100%;
+}
+
+.btn--primary {
+  background: var(--accent-teal);
+  color: #ffffff;
+}
+
+.btn--primary:hover:not(:disabled) {
+  background: var(--accent-teal-dark);
+}
+
+.btn--soft {
+  background: var(--accent-soft);
+  color: var(--ink-primary);
+}
+
+.btn--soft:hover:not(:disabled) {
+  background: #cfe9ee;
+}
+
+.btn--ghost {
+  background: transparent;
+  color: var(--ink-secondary);
+  border-color: var(--border-hairline);
+}
+
+.btn--ghost:hover:not(:disabled) {
+  background: var(--bg-input);
+}
+
+.text-action-btn {
+  min-height: 44px;
+  padding: 0 10px;
+  border: 0;
+  background: transparent;
+  color: var(--accent-teal-dark);
+  font-size: 0.88rem;
+  font-weight: 600;
+  white-space: nowrap;
+  border-radius: 10px;
+}
+
+.text-action-btn:hover:not(:disabled) {
+  background: var(--accent-soft);
+}
+
+.inline-link-btn {
+  min-height: 36px;
+  padding: 4px 2px;
+  border: 0;
+  background: transparent;
+  color: var(--accent-teal-dark);
+  font-size: 0.84rem;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  white-space: nowrap;
+}
+
+.icon-btn {
+  min-width: 44px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--ink-secondary);
+  flex-shrink: 0;
+}
+
+.icon-btn:hover {
+  background: var(--bg-input);
+  color: var(--ink-primary);
+}
+
+.chip-btn {
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 13px;
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-input);
+  color: var(--ink-primary);
+  font-size: 0.88rem;
+  font-weight: 600;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  transition: transform 140ms var(--ease-calm), background-color 180ms ease;
+}
+
+.chip-btn:active {
+  transform: scale(0.97);
+}
+
+.chip-btn--water {
+  background: #ebf6fc;
+  color: #155c7d;
+  border-color: rgba(43, 159, 209, 0.2);
+}
+
+.chip-btn--water:hover {
+  background: #d9eef9;
+}
+
+.btn-row-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.btn-row-3 {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+/* Inputs (STRICT 16px+ font-size prevents iOS Safari auto-zoom) */
+input[type='text'],
+input[type='email'],
+input[type='password'],
+input[type='number'],
+textarea {
+  width: 100%;
+  min-height: 46px;
+  padding: 10px 14px;
+  border-radius: var(--radius-input);
+  border: 1px solid rgba(19, 49, 61, 0.14);
+  background: var(--bg-input);
+  color: var(--ink-primary);
+  font-size: 16px;
+  line-height: 1.4;
+  transition: border-color 180ms ease, background-color 180ms ease;
+}
+
+input:focus,
+textarea:focus {
+  border-color: var(--accent-teal);
+  background: #ffffff;
+  outline: none;
+}
+
+textarea {
+  min-height: 76px;
+  resize: vertical;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.field-label {
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: var(--ink-secondary);
+}
+
+.stack-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.inline-form {
+  display: flex;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.inline-form input {
+  flex: 1;
+}
+
+/* Toggle Switch */
+.switch {
+  position: relative;
+  display: inline-block;
+  width: 52px;
+  height: 32px;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.switch input {
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.switch-slider {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  background: #d3e2e7;
+  cursor: pointer;
+  transition: background-color 220ms ease;
+}
+
+.switch-slider::before {
+  content: '';
+  position: absolute;
+  left: 3px;
+  top: 3px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 2px 6px rgba(19, 49, 61, 0.16);
+  transition: transform 220ms var(--ease-calm);
+}
+
+.switch input:checked + .switch-slider {
+  background: var(--macro-steps);
+}
+
+.switch input:checked + .switch-slider::before {
+  transform: translateX(20px);
+}
+
+/* Segmented Workout Selector */
+.segmented-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.seg-btn {
+  min-height: 44px;
+  border-radius: 13px;
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-input);
+  color: var(--ink-secondary);
+  font-size: 0.9rem;
+  font-weight: 600;
+  transition: background-color 180ms ease, color 180ms ease, border-color 180ms ease;
+}
+
+.seg-btn.is-active {
+  background: #e2f3ec;
+  border-color: rgba(67, 161, 134, 0.35);
+  color: #1f6b55;
+}
+
+/* Steps Controls */
+.steps-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.steps-controls {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 8px;
+}
+
+/* ==========================================================================
+   Meal Logging & AI Preview
+   ========================================================================== */
+
+.mode-switch {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--bg-subtle);
+  flex-shrink: 0;
+}
+
+.mode-btn {
+  min-height: 38px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--ink-secondary);
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background-color 180ms ease, color 180ms ease;
+}
+
+.mode-btn.is-active {
+  background: #ffffff;
+  color: var(--ink-primary);
+  box-shadow: 0 1px 4px rgba(19, 49, 61, 0.08);
+}
+
+.meal-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.inline-notice {
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--accent-amber-bg);
+  border: 1px solid var(--accent-amber-border);
+  font-size: 0.84rem;
+  color: #7c4d14;
+  line-height: 1.45;
+}
+
+.inline-notice p {
+  margin: 0 0 6px;
+}
+
+.ai-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-hairline);
+}
+
+.preview-heading {
+  margin: 0;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--accent-teal-dark);
+}
+
+.preview-note {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--ink-secondary);
+}
+
+/* Meal List */
+.meal-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.meal-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.meal-item:last-child {
+  border-bottom: 0;
+  padding-bottom: 2px;
+}
+
+.meal-info {
+  min-width: 0;
+  flex: 1;
+}
+
+.meal-name {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--ink-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.meal-meta {
+  margin: 2px 0 0;
+  font-size: 0.8rem;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.meal-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.fav-btn.is-active {
+  color: #cc832b;
+}
+
+.empty-state {
+  margin: 4px 0 2px;
+  font-size: 0.88rem;
+  color: var(--ink-muted);
+  line-height: 1.45;
+}
+
+/* ==========================================================================
+   Progress Chart & Weekly Cards
+   ========================================================================== */
+
+.chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+  margin: 4px 0 12px;
+  font-size: 0.8rem;
+  color: var(--ink-secondary);
+}
+
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.legend-swatch--dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: rgba(14, 143, 163, 0.45);
+  border: 1.5px solid var(--accent-teal);
+}
+
+.legend-swatch--line {
+  width: 16px;
+  height: 3px;
+  border-radius: 99px;
+  background: var(--accent-teal);
+}
+
+.legend-swatch--cycle {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: rgba(118, 128, 209, 0.24);
+  border: 2px solid #6d78c9;
+}
+
+.chart-container {
+  width: 100%;
+  min-height: 200px;
+}
+
+.weight-chart-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.chart-tooltip-bar {
+  margin: 10px 0 0;
+  font-size: 0.82rem;
+  color: var(--ink-secondary);
+  text-align: center;
+  min-height: 1.3em;
+  font-variant-numeric: tabular-nums;
+}
+
+.cycle-note {
+  margin: 8px 0 0;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: #f4f5fc;
+  border: 1px solid rgba(109, 120, 201, 0.24);
+  color: #424982;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  text-align: center;
+}
+
+.stat-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.stat-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.stat-label {
+  font-size: 0.8rem;
+  color: var(--ink-secondary);
+}
+
+.stat-value {
+  font-family: var(--font-display);
+  font-size: 1.32rem;
+  font-weight: 700;
+  color: var(--ink-primary);
+}
+
+.stat-note {
+  font-size: 0.78rem;
+  color: var(--ink-muted);
+}
+
+/* ==========================================================================
+   Settings, Simulation & Reminders
+   ========================================================================== */
+
+.details-block {
+  border: 0;
+}
+
+.details-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 36px;
+  cursor: pointer;
+  list-style: none;
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.details-summary::-webkit-details-marker {
+  display: none;
+}
+
+.details-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-top: 12px;
+}
+
+.sim-slider-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+input[type='range'] {
+  width: 100%;
+  accent-color: var(--accent-teal);
+  min-height: 32px;
+}
+
+.sim-scale {
+  display: flex;
+  justify-content: space-between;
+  padding: 0 4px;
+  font-size: 0.78rem;
+  color: var(--ink-muted);
+}
+
+.reminder-guide {
+  margin-top: 10px;
+}
+
+.reminder-guide-summary {
+  font-family: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--accent-teal-deep, #1d6d73);
+  padding: 6px 0 2px;
+}
+
+.guide-chevron {
+  display: inline-block;
+  font-size: 0.95rem;
+  transition: transform 0.2s ease;
+}
+
+.reminder-guide[open] .guide-chevron {
+  transform: rotate(180deg);
+}
+
+.steps-list {
+  margin: 10px 0 0;
+  padding-left: 20px;
+  font-size: 0.88rem;
+  color: var(--ink-secondary);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  line-height: 1.48;
+}
+
+/* ==========================================================================
+   Fixed Bottom Navigation Bar (compact <= 15% mobile viewport cap)
+   ========================================================================== */
+
+.bottom-nav {
+  position: fixed;
+  left: 50%;
+  bottom: 0;
+  transform: translateX(-50%);
+  z-index: 40;
+  width: 100%;
+  max-width: 480px;
+  height: calc(var(--nav-height) + var(--safe-bottom));
+  padding-bottom: var(--safe-bottom);
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  background: rgba(255, 255, 255, 0.9);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-top: 1px solid var(--border-hairline);
+}
+
+.nav-item {
+  border: 0;
+  background: transparent;
+  color: var(--ink-muted);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: 44px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  transition: color 180ms ease;
+}
+
+.nav-item.is-active {
+  color: var(--accent-teal-dark);
+}
+
+/* ==========================================================================
+   Auth Screen (Real Supabase Mode Only)
+   ========================================================================== */
+
+.auth-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: var(--bg-canvas);
+}
+
+.auth-card {
+  width: 100%;
+  max-width: 390px;
+  background: var(--bg-surface);
+  border-radius: 26px;
+  padding: 28px 22px;
+  box-shadow: var(--shadow-card);
+  border: 1px solid var(--border-hairline);
+}
+
+.auth-brand-mark {
+  margin-bottom: 12px;
+}
+
+.auth-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.auth-subtitle {
+  margin: 4px 0 8px;
+  font-size: 0.9rem;
+  color: var(--ink-secondary);
+}
+
+.form-message {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  font-size: 0.84rem;
+}
+
+.form-message--gentle {
+  background: var(--accent-amber-bg);
+  color: #8a5314;
+  border: 1px solid var(--accent-amber-border);
+}
+
+/* ==========================================================================
+   Toast Notifications
+   ========================================================================== */
+
+.toast-root {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--nav-height) + var(--safe-bottom) + 14px);
+  transform: translateX(-50%);
+  z-index: 80;
+  width: calc(100% - 32px);
+  max-width: 440px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.toast {
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: rgba(19, 49, 61, 0.94);
+  color: #ffffff;
+  font-size: 0.85rem;
+  font-weight: 500;
+  text-align: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  box-shadow: 0 8px 24px -8px rgba(19, 49, 61, 0.35);
+  animation: toastIn 220ms var(--ease-calm);
+  pointer-events: auto;
+}
+
+.toast-action-btn {
+  min-height: 30px;
+  padding: 2px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.32);
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  font-size: 0.78rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.toast-action-btn:hover {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+@keyframes toastIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* ==========================================================================
+   Collection Summary Card & Modal
+   ========================================================================== */
+
+.collection-summary-card {
+  width: 100%;
+  min-height: 60px;
+  padding: 14px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  text-align: left;
+  color: var(--ink-secondary);
+  transition: transform 140ms var(--ease-calm), background-color 160ms ease;
+}
+
+.collection-summary-card:hover {
+  background: #f8fcfd;
+}
+
+.collection-summary-card:active {
+  transform: scale(0.985);
+}
+
+.collection-summary-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.collection-summary-label {
+  font-family: var(--font-display);
+  font-size: 0.96rem;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.collection-summary-value {
+  font-size: 0.8rem;
+  color: var(--ink-secondary);
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 75;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding:
+    max(16px, var(--safe-top))
+    14px
+    max(14px, var(--safe-bottom));
+  background: rgba(14, 42, 52, 0.36);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  animation: modalFadeIn 180ms ease;
+}
+
+@media (min-height: 680px) {
+  .modal-backdrop {
+    align-items: center;
+  }
+}
+
+@keyframes modalFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.modal-sheet {
+  width: 100%;
+  max-width: 452px;
+  max-height: min(86dvh, 720px);
+  display: flex;
+  flex-direction: column;
+  border-radius: 24px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  box-shadow: 0 22px 54px -18px rgba(10, 48, 60, 0.34);
+  overflow: hidden;
+  animation: modalSheetIn 220ms var(--ease-calm);
+}
+
+@keyframes modalSheetIn {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 14px 12px 20px;
+  border-bottom: 1px solid var(--border-hairline);
+  flex-shrink: 0;
+}
+
+.modal-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.2rem;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.modal-close-btn {
+  border-radius: 999px;
+  background: var(--bg-input);
+}
+
+.modal-body {
+  padding: 16px 18px 20px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.modal-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.modal-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.modal-section-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 0.98rem;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.species-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+
+.species-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 92px;
+  padding: 10px 6px 8px;
+  border-radius: 16px;
+  border: 1px solid rgba(14, 143, 163, 0.16);
+  background: #f3fafc;
+  text-align: center;
+}
+
+.species-card .fish-sprite-wrap {
+  min-height: 40px;
+}
+
+.species-card.is-undiscovered {
+  background: #f4f7f8;
+  border-color: var(--border-hairline);
+}
+
+.species-card.is-undiscovered .fish-sprite-wrap {
+  filter: brightness(0) saturate(0) opacity(0.18);
+}
+
+.species-name {
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.22;
+  color: var(--ink-primary);
+}
+
+.species-card.is-undiscovered .species-name {
+  color: var(--ink-muted);
+  font-weight: 500;
+}
+
+.decor-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.decor-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border-radius: 16px;
+  border: 1px solid var(--border-hairline);
+  background: #f6fafb;
+}
+
+.decor-item.is-unlocked {
+  background: #f0faf7;
+  border-color: rgba(45, 155, 140, 0.24);
+}
+
+.decor-preview {
+  width: 52px;
+  height: 52px;
+  flex-shrink: 0;
+  border-radius: 14px;
+  background: linear-gradient(180deg, #dff3f7 0%, #c5e8ef 68%, #ebe0c6 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.decor-item:not(.is-unlocked) .decor-preview .decor-svg {
+  filter: grayscale(0.75) opacity(0.5);
+}
+
+.decor-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.decor-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.decor-name {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.decor-badge--unlocked {
+  flex-shrink: 0;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #dff3ec;
+  color: #1f6b55;
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.decor-req {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--ink-secondary);
+  line-height: 1.35;
+}
+
+.decor-progress {
+  margin: 2px 0 0;
+  font-size: 0.74rem;
+  font-weight: 500;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.collection-reassure {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--bg-input);
+  border: 1px solid var(--border-hairline);
+  font-size: 0.78rem;
+  color: var(--ink-secondary);
+  text-align: center;
+  line-height: 1.42;
+}
+
+/* ==========================================================================
+   In-App Fullscreen Aquarium Overlay (iOS PWA-safe)
+   ========================================================================== */
+
+.fullscreen-aquarium-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 72;
+  background: #0d2b3a;
+  display: flex;
+  flex-direction: column;
+  animation: modalFadeIn 220ms ease;
+}
+
+.fullscreen-tank-host {
+  position: relative;
+  width: 100%;
+  height: 100dvh;
+  flex: 1;
+}
+
+.fullscreen-tank-host .aquarium-tank {
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.fullscreen-tank-host .tank-glass-glare {
+  border-radius: 0;
+}
+
+.fullscreen-tank-host .tank-plants {
+  height: min(32dvh, 220px);
+}
+
+.fullscreen-tank-host .tank-plants-bg {
+  height: min(38dvh, 260px);
+}
+
+.fullscreen-tank-host .tank-sand {
+  height: 48px;
+}
+
+.fullscreen-close-btn {
+  position: fixed;
+  top: max(14px, calc(var(--safe-top) + 8px));
+  right: max(14px, env(safe-area-inset-right, 14px));
+  z-index: 74;
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.34);
+  background: rgba(13, 43, 58, 0.42);
+  color: #ffffff;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 160ms ease, transform 140ms var(--ease-calm);
+}
+
+.fullscreen-close-btn:hover {
+  background: rgba(13, 43, 58, 0.62);
+}
+
+.fullscreen-close-btn:active {
+  transform: scale(0.94);
+}
+
+.fullscreen-status-pill {
+  position: fixed;
+  left: 50%;
+  bottom: max(18px, calc(var(--safe-bottom) + 12px));
+  transform: translateX(-50%);
+  z-index: 74;
+  padding: 8px 16px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(13, 43, 58, 0.48);
+  color: #f4fbfd;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  font-size: 0.8rem;
+  font-weight: 500;
+  white-space: nowrap;
+  max-width: calc(100vw - 32px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+/* Numeric Stability (tabular-nums across all calorie, macro, step, water, and weight readouts) */
+.ring-number,
+.calorie-ratio,
+.calorie-helper,
+.weekly-balance-note,
+.target-breakdown-line,
+.macro-val,
+.macro-sub-line,
+.card-sub,
+.tile-value,
+.tile-sub,
+.stat-value,
+.stat-note,
+.meal-meta,
+.quick-chip-kcal,
+.chart-tooltip-bar,
+.aquarium-meta-sub,
+input[type='number'] {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Respect reduced motion preferences */
+@media (prefers-reduced-motion: reduce) {
+  .sunbeam,
+  .plant,
+  .plant-bg,
+  .tank-caustics,
+  .tank-decor--glowing_plant,
+  .tank-decor--pearl_clam,
+  .bubble,
+  .bubble--sparkle,
+  .tank-ripple--sparkle,
+  .aquarium-tank.is-filter-sparkle::after,
+  .food-pellet.is-sinking,
+  .fish-actor.is-egg .fish-sprite-wrap,
+  .tab-panel,
+  .modal-backdrop,
+  .modal-sheet,
+  .fullscreen-aquarium-overlay,
+  .toast {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* Tight narrow phones */
+@media (max-width: 380px) {
+  .species-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 360px) {
+  .calorie-top {
+    gap: 12px;
+  }
+  .ring-wrap {
+    width: 96px;
+    height: 96px;
+  }
+  .steps-controls {
+    grid-template-columns: 1fr 1fr;
+  }
+  .steps-controls input {
+    grid-column: 1 / -1;
+  }
+}

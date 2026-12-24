@@ -1,0 +1,1100 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+    />
+    <title>Akvaryum Günlüğü</title>
+    <meta
+      name="description"
+      content="Ayça için sakin, iOS uyumlu akvaryum temalı kalori, su ve kilo takip uygulaması."
+    />
+    <meta property="og:title" content="Akvaryum Günlüğü" />
+    <meta
+      property="og:description"
+      content="Ayça için sakin, iOS uyumlu akvaryum temalı kalori, su ve kilo takip uygulaması."
+    />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+
+    <!-- PWA & iOS Safari Meta Tags -->
+    <meta name="theme-color" content="#EEF6F8" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="Akvaryum" />
+    <link rel="manifest" href="./manifest.json" />
+    <link rel="icon" type="image/svg+xml" href="./assets/icons/icon.svg" />
+    <link
+      rel="apple-touch-icon"
+      sizes="180x180"
+      href="./assets/icons/apple-touch-icon-180.png"
+    />
+
+    <!-- Typography (Turkish latin-ext supported) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700&family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,400&display=swap"
+      rel="stylesheet"
+    />
+
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="ambient-backdrop" aria-hidden="true"></div>
+
+    <!-- Real Supabase Auth Screen (only displayed when credentials are configured & signed out) -->
+    <section id="auth-screen" class="auth-screen hidden" aria-label="Giriş Ekranı">
+      <div class="auth-card">
+        <div class="auth-brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 64 64" width="44" height="44" fill="none">
+            <rect width="64" height="64" rx="18" fill="#DFF1F5" />
+            <path d="M18 33 L9 25 Q12 33 9 41 Z" fill="#E8845C" />
+            <path d="M27 24 Q33 17 40 24 Z" fill="#EEA37E" />
+            <ellipse cx="33" cy="33" rx="15" ry="9.5" fill="#EC8A62" />
+            <circle cx="41.5" cy="30.8" r="2.6" fill="#FFFFFF" />
+            <circle cx="42" cy="30.8" r="1.5" fill="#13313D" />
+          </svg>
+        </div>
+        <h1 class="auth-title">Akvaryum Günlüğü</h1>
+        <p class="auth-subtitle">Devam etmek için e-posta ve şifrenle giriş yap.</p>
+
+        <form id="login-form" class="stack-form" novalidate>
+          <label class="field">
+            <span class="field-label">E-posta</span>
+            <input
+              id="login-email"
+              type="email"
+              inputmode="email"
+              autocomplete="email"
+              placeholder="ornek@eposta.com"
+              required
+            />
+          </label>
+          <label class="field">
+            <span class="field-label">Şifre</span>
+            <input
+              id="login-password"
+              type="password"
+              autocomplete="current-password"
+              placeholder="••••••••"
+              required
+            />
+          </label>
+          <p id="login-error" class="form-message form-message--gentle hidden" role="alert"></p>
+          <button id="login-submit" type="submit" class="btn btn--primary btn--full">
+            Giriş Yap
+          </button>
+        </form>
+      </div>
+    </section>
+
+    <!-- Main Mobile-First App Shell -->
+    <div id="app-shell" class="app-shell">
+      <!-- Offline notice (shown only when navigator.onLine is false) -->
+      <div id="offline-banner" class="notice-strip notice-strip--amber hidden" role="status">
+        Çevrimdışı görünüyorsun — yerel verilerin gösteriliyor.
+      </div>
+
+      <!-- One-time dismissible iOS Safari Add to Home Screen banner -->
+      <div id="ios-install-banner" class="ios-banner hidden" role="region" aria-label="Ana Ekrana Ekle">
+        <p class="ios-banner__text">
+          Uygulama gibi kullanmak için Safari'de Paylaş &rarr; Ana Ekrana Ekle'ye dokun.
+        </p>
+        <button
+          id="ios-banner-close"
+          type="button"
+          class="icon-btn"
+          aria-label="Kapat"
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <path d="M18 6 6 18M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Quiet Scrolling Header -->
+      <header class="app-header">
+        <div class="header-text">
+          <h1 id="greeting-title" class="greeting-title">Merhaba, Ayça</h1>
+          <p id="header-meta" class="header-meta">Bugün</p>
+        </div>
+        <button
+          id="pwa-install-btn"
+          type="button"
+          class="text-action-btn hidden"
+        >
+          Yükle
+        </button>
+      </header>
+
+      <main class="app-main">
+        <!-- TAB 1: BUGÜN -->
+        <section id="tab-today" class="tab-panel" aria-labelledby="nav-today">
+          <!-- Living Aquarium Hero Card -->
+          <article class="card aquarium-card">
+            <div class="aquarium-stage-row">
+              <div class="aquarium-meta-stack">
+                <div class="aquarium-meta-line" id="aquarium-meta-line">
+                  <span id="aquarium-fish-name">Yumurta</span>
+                  <span class="meta-sep" aria-hidden="true">&middot;</span>
+                  <span id="aquarium-stage-progress">0/3 adım</span>
+                </div>
+                <div class="aquarium-meta-sub tabular">
+                  <span id="aquarium-count">1 canlı</span>
+                  <span class="meta-sep" aria-hidden="true">&middot;</span>
+                  <span id="aquarium-total-raised">0 yetişti</span>
+                </div>
+              </div>
+              <div class="aquarium-header-actions">
+                <button
+                  id="open-collection-btn"
+                  type="button"
+                  class="collection-pill-btn tabular"
+                  aria-haspopup="dialog"
+                  aria-controls="collection-modal"
+                >
+                  Koleksiyon &middot; 0/8
+                </button>
+                <button
+                  id="expand-aquarium-btn"
+                  type="button"
+                  class="expand-tank-btn"
+                  aria-label="Akvaryumu tam ekran aç"
+                  aria-haspopup="dialog"
+                  aria-controls="aquarium-fullscreen-modal"
+                  title="Tam ekran akvaryum"
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M15 3h6v6" />
+                    <path d="M9 21H3v-6" />
+                    <path d="M21 3l-7 7" />
+                    <path d="M3 21l7-7" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            <div id="aquarium-tank-slot" class="aquarium-tank-slot">
+            <div
+              id="aquarium-tank"
+              class="aquarium-tank"
+              role="region"
+              aria-label="Yaşayan akvaryum alanı"
+            >
+              <div class="tank-water"></div>
+              <div class="tank-sunbeams" id="tank-sunbeams" aria-hidden="true">
+                <span class="sunbeam sunbeam--1"></span>
+                <span class="sunbeam sunbeam--2"></span>
+                <span class="sunbeam sunbeam--3"></span>
+              </div>
+              <div class="tank-caustics" aria-hidden="true"></div>
+              <div class="tank-plants-bg" aria-hidden="true">
+                <span class="plant-bg plant-bg--1"></span>
+                <span class="plant-bg plant-bg--2"></span>
+                <span class="plant-bg plant-bg--3"></span>
+                <span class="plant-bg plant-bg--4"></span>
+              </div>
+              <div class="tank-plants" aria-hidden="true">
+                <span class="plant plant--left-a"></span>
+                <span class="plant plant--left-b"></span>
+                <span class="plant plant--mid"></span>
+                <span class="plant plant--right-a"></span>
+                <span class="plant plant--right-b"></span>
+              </div>
+              <div class="tank-decor-layer" id="tank-decor-layer" aria-hidden="true"></div>
+              <div class="tank-fish-layer" id="tank-fish-layer"></div>
+              <div class="tank-pellet-layer" id="tank-pellet-layer" aria-hidden="true"></div>
+              <div class="tank-bubble-layer" id="tank-bubble-layer" aria-hidden="true"></div>
+              <div class="tank-sand" aria-hidden="true">
+                <span class="pebble pebble--1"></span>
+                <span class="pebble pebble--2"></span>
+                <span class="pebble pebble--3"></span>
+                <span class="pebble pebble--4"></span>
+              </div>
+              <div class="tank-murk-layer" id="tank-murk-layer" aria-hidden="true"></div>
+              <div class="tank-algae-layer" id="tank-algae-layer" aria-hidden="true"></div>
+              <div class="tank-glass-glare" aria-hidden="true"></div>
+
+              <!-- Calm reset banner shown only when fish have died (daysGap >= 5) -->
+              <div id="tank-reset-overlay" class="tank-reset-overlay hidden">
+                <p class="tank-reset-title">Akvaryum biraz dinlenmeye ihtiyaç duydu</p>
+                <p class="tank-reset-text">
+                  Hiç sorun değil — suyu tazeleyip yeni bir yumurta ile sakince yeniden başlayabilirsin.
+                </p>
+                <button id="reset-tank-btn" type="button" class="btn btn--primary">
+                  Akvaryumu Temizle &amp; Yeniden Başla
+                </button>
+              </div>
+            </div>
+            </div>
+
+            <p id="aquarium-caption" class="aquarium-caption">
+              Her öğün kaydın suyu tazeler ve yeni balığını büyütür.
+            </p>
+            <div id="simulation-notice" class="sim-notice hidden">
+              <span id="simulation-notice-text">Simülasyon önizlemesi aktif</span>
+              <button id="exit-simulation-btn" type="button" class="inline-link-btn">
+                Gerçeğe dön
+              </button>
+            </div>
+          </article>
+
+          <!-- Daily Calorie & Macro Card -->
+          <article class="card summary-card">
+            <div class="calorie-top">
+              <div class="ring-wrap" aria-hidden="true">
+                <svg class="calorie-ring" viewBox="0 0 120 120">
+                  <circle class="ring-track" cx="60" cy="60" r="50" />
+                  <circle
+                    id="calorie-ring-progress"
+                    class="ring-progress"
+                    cx="60"
+                    cy="60"
+                    r="50"
+                  />
+                </svg>
+                <div class="ring-center">
+                  <span id="calorie-remaining-value" class="ring-number tabular">1500</span>
+                  <span id="calorie-remaining-label" class="ring-label">kcal kaldı</span>
+                </div>
+              </div>
+
+              <div class="calorie-stats">
+                <h2 class="card-title">Günlük Denge</h2>
+                <p class="calorie-ratio tabular">
+                  <strong id="calorie-consumed">0</strong>
+                  <span>/ <span id="calorie-target">1500</span> kcal</span>
+                </p>
+                <p id="calorie-helper" class="calorie-helper">
+                  Bugün için sakin ve dengeli bir alanın var.
+                </p>
+                <p id="weekly-balance-note" class="weekly-balance-note tabular"></p>
+              </div>
+            </div>
+
+            <p id="target-breakdown-line" class="target-breakdown-line tabular">
+              Hedef: 1.500 kcal
+            </p>
+
+            <button
+              id="macro-toggle-btn"
+              type="button"
+              class="macro-toggle-btn"
+              aria-expanded="false"
+              aria-controls="macro-drawer"
+            >
+              Makro Detayları ▾
+            </button>
+
+            <div id="macro-drawer" class="macro-drawer hidden">
+              <div class="macro-list">
+                <div class="macro-row">
+                  <div class="macro-head">
+                    <span class="macro-name">Protein</span>
+                    <span class="macro-val tabular">
+                      <strong id="protein-consumed">0</strong> / <span id="protein-target">100</span> g
+                    </span>
+                  </div>
+                  <div class="bar-track">
+                    <div id="protein-bar" class="bar-fill bar-fill--protein"></div>
+                  </div>
+                  <p id="protein-sub" class="macro-sub-line tabular">100 g kaldı</p>
+                </div>
+
+                <div class="macro-row">
+                  <div class="macro-head">
+                    <span class="macro-name">Yağ</span>
+                    <span class="macro-val tabular">
+                      <strong id="fat-consumed">0</strong> / <span id="fat-target">50</span> g
+                    </span>
+                  </div>
+                  <div class="bar-track">
+                    <div id="fat-bar" class="bar-fill bar-fill--fat"></div>
+                  </div>
+                  <p id="fat-sub" class="macro-sub-line tabular">50 g kaldı</p>
+                </div>
+
+                <div class="macro-row">
+                  <div class="macro-head">
+                    <span class="macro-name">Karbonhidrat</span>
+                    <span class="macro-val tabular">
+                      <strong id="carbs-consumed">0</strong> / <span id="carbs-target">163</span> g
+                    </span>
+                  </div>
+                  <div class="bar-track">
+                    <div id="carbs-bar" class="bar-fill bar-fill--carbs"></div>
+                  </div>
+                  <p id="carbs-sub" class="macro-sub-line tabular">163 g kaldı</p>
+                </div>
+              </div>
+            </div>
+          </article>
+
+          <!-- Water Tracker Card (kept 1-tap on Bugün) -->
+          <article class="card">
+            <div class="card-header-row">
+              <div>
+                <h2 class="card-title">Su Takibi</h2>
+                <p class="card-sub tabular">
+                  <strong id="water-consumed">0</strong> / <span id="water-target">2000</span> ml
+                  <span class="meta-sep" aria-hidden="true">&middot;</span>
+                  <span id="water-percent">0%</span>
+                </p>
+              </div>
+              <button id="water-undo-btn" type="button" class="text-action-btn" disabled>
+                Geri Al
+              </button>
+            </div>
+
+            <div class="bar-track bar-track--tall">
+              <div id="water-bar" class="bar-fill bar-fill--water"></div>
+            </div>
+
+            <div class="btn-row-3">
+              <button type="button" class="chip-btn chip-btn--water" data-add-water="200">
+                +200 ml
+              </button>
+              <button type="button" class="chip-btn chip-btn--water" data-add-water="330">
+                +330 ml
+              </button>
+              <button type="button" class="chip-btn chip-btn--water" data-add-water="500">
+                +500 ml
+              </button>
+            </div>
+          </article>
+
+          <!-- Compact 2-Column Step & Activity Summary Tiles -->
+          <div class="summary-tiles-2">
+            <button id="tile-steps" type="button" class="summary-tile">
+              <span class="tile-label">Günlük Adım</span>
+              <strong id="tile-steps-value" class="tile-value tabular">0 / 6.000</strong>
+              <span id="tile-steps-bonus" class="tile-sub tabular">+0 kcal</span>
+            </button>
+
+            <button id="tile-activities" type="button" class="summary-tile">
+              <span class="tile-label">Aktiviteler</span>
+              <strong id="tile-activities-value" class="tile-value">Spor ekle</strong>
+              <span id="tile-activities-sub" class="tile-sub tabular">Ekstra sporlar</span>
+            </button>
+          </div>
+
+          <!-- Compact Today's Activities List (shown only when activities exist today) -->
+          <article id="today-activities-card" class="card compact-card hidden">
+            <div class="card-header-row compact-head">
+              <h2 class="card-title">Bugünkü Aktiviteler</h2>
+              <button id="activities-add-shortcut-btn" type="button" class="text-action-btn">
+                + Ekle
+              </button>
+            </div>
+            <ul id="today-activity-list" class="meal-list"></ul>
+          </article>
+
+          <!-- Today's Meal List -->
+          <article class="card">
+            <div class="card-header-row">
+              <div>
+                <h2 class="card-title">Bugünkü Öğünler</h2>
+                <span id="meals-count-label" class="muted-meta tabular">0 kayıt</span>
+              </div>
+              <button id="meals-add-shortcut-btn" type="button" class="text-action-btn">
+                + Ekle
+              </button>
+            </div>
+            <ul id="meal-list" class="meal-list"></ul>
+            <p id="meal-empty-state" class="empty-state">
+              Henüz öğün eklenmedi. İlk kaydınla balığına su tazeleyip büyütebilirsin.
+            </p>
+          </article>
+        </section>
+
+        <!-- TAB 2: EKLE (Keyboard-Safe Segmented Entry Forms) -->
+        <section id="tab-add" class="tab-panel hidden" aria-labelledby="nav-add">
+          <!-- Bugün / Dün Target Date Selector -->
+          <div class="add-date-bar" role="group" aria-label="Kayıt tarihi">
+            <button
+              id="add-date-today-btn"
+              type="button"
+              class="add-date-btn is-active"
+              data-add-date="today"
+              aria-pressed="true"
+            >
+              <span>Bugün</span>
+              <span id="add-date-today-label" class="add-date-sub tabular"></span>
+            </button>
+            <button
+              id="add-date-yesterday-btn"
+              type="button"
+              class="add-date-btn"
+              data-add-date="yesterday"
+              aria-pressed="false"
+            >
+              <span>Dün</span>
+              <span id="add-date-yesterday-label" class="add-date-sub tabular"></span>
+            </button>
+          </div>
+
+          <p id="add-yesterday-banner" class="yesterday-banner hidden" role="status">
+            Dünkü kaydı düzenliyorsun
+          </p>
+
+          <div class="add-segmented" role="tablist" aria-label="Kayıt türü">
+            <button type="button" class="add-seg-btn is-active" data-add-subtab="meal" role="tab" aria-selected="true">
+              Öğün
+            </button>
+            <button type="button" class="add-seg-btn" data-add-subtab="sport" role="tab" aria-selected="false">
+              Spor
+            </button>
+            <button type="button" class="add-seg-btn" data-add-subtab="steps" role="tab" aria-selected="false">
+              Adım
+            </button>
+            <button type="button" class="add-seg-btn" data-add-subtab="weight" role="tab" aria-selected="false">
+              Kilo
+            </button>
+          </div>
+
+          <!-- Sub-tab: Öğün -->
+          <article id="add-panel-meal" class="card add-subpanel">
+            <div class="card-header-row">
+              <h2 class="card-title">Öğün Ekle</h2>
+              <div class="mode-switch" role="tablist" aria-label="Öğün ekleme yöntemi">
+                <button
+                  id="meal-mode-ai"
+                  type="button"
+                  class="mode-btn is-active"
+                  role="tab"
+                  aria-selected="true"
+                >
+                  Yazarak Ekle (AI)
+                </button>
+                <button
+                  id="meal-mode-manual"
+                  type="button"
+                  class="mode-btn"
+                  role="tab"
+                  aria-selected="false"
+                >
+                  Manuel
+                </button>
+              </div>
+            </div>
+
+            <!-- Favorites, Recent Meals & Copy Yesterday Strip -->
+            <div id="quick-meals-section" class="quick-meals-section hidden">
+              <div class="quick-meals-head">
+                <span class="quick-meals-title">Hızlı Ekle</span>
+                <button id="copy-yesterday-btn" type="button" class="copy-yesterday-btn hidden">
+                  Dünkü Öğünleri Kopyala
+                </button>
+              </div>
+              <div id="quick-meals-strip" class="quick-meals-strip" role="list" aria-label="Favori ve son öğünler"></div>
+            </div>
+
+            <!-- Gentle Collapsible Home-Cooking Portion Guide -->
+            <details id="portion-guide-details" class="portion-guide">
+              <summary class="portion-guide__summary">
+                <span>Tartısız porsiyon ipucu ▾</span>
+              </summary>
+              <div class="portion-guide__body">
+                <p>1 kepçe ≈ 150 ml · 1 yemek kaşığı ≈ 15 ml · 1 avuç içi et/tavuk ≈ 90–100 g · 1 yumruk ≈ 1 porsiyon</p>
+                <p class="portion-guide__calm">Ev yemeklerinde göz kararı eklemek tamamen yeterli.</p>
+              </div>
+            </details>
+
+            <!-- AI Meal Input -->
+            <div id="meal-ai-panel" class="meal-panel">
+              <label class="field">
+                <span class="sr-only">Öğün açıklaması</span>
+                <textarea
+                  id="ai-meal-input"
+                  rows="2"
+                  placeholder="Örn: 2 yemek kaşığı yoğurt, yarım muz, 1 avuç badem"
+                ></textarea>
+              </label>
+              <button id="ai-parse-btn" type="button" class="btn btn--primary btn--full">
+                Hesapla
+              </button>
+              <div id="ai-notice" class="inline-notice hidden" role="status">
+                <p id="ai-notice-text"></p>
+                <button id="ai-switch-manual-btn" type="button" class="inline-link-btn">
+                  Manuel girişe geç
+                </button>
+              </div>
+
+              <!-- Editable Preview Card after AI parse -->
+              <form id="ai-preview-form" class="ai-preview hidden">
+                <p class="preview-heading">Önizleme — düzenleyip onaylayabilirsin</p>
+                <label class="field">
+                  <span class="field-label">Öğün Adı</span>
+                  <input id="ai-preview-name" type="text" placeholder="Öğün" />
+                </label>
+                <div class="grid-2">
+                  <label class="field">
+                    <span class="field-label">Kalori (kcal)</span>
+                    <input id="ai-preview-kcal" type="number" inputmode="decimal" min="0" required />
+                  </label>
+                  <label class="field">
+                    <span class="field-label">Protein (g)</span>
+                    <input id="ai-preview-protein" type="number" inputmode="decimal" min="0" step="0.1" />
+                  </label>
+                  <label class="field">
+                    <span class="field-label">Yağ (g)</span>
+                    <input id="ai-preview-fat" type="number" inputmode="decimal" min="0" step="0.1" />
+                  </label>
+                  <label class="field">
+                    <span class="field-label">Karbonhidrat (g)</span>
+                    <input id="ai-preview-carbs" type="number" inputmode="decimal" min="0" step="0.1" />
+                  </label>
+                </div>
+                <p id="ai-preview-note" class="preview-note hidden"></p>
+                <div class="btn-row-2">
+                  <button id="ai-cancel-btn" type="button" class="btn btn--ghost">
+                    Vazgeç
+                  </button>
+                  <button type="submit" class="btn btn--primary">
+                    Onayla ve Ekle
+                  </button>
+                </div>
+              </form>
+            </div>
+
+            <!-- Manual Meal Input -->
+            <form id="meal-manual-form" class="meal-panel hidden">
+              <label class="field">
+                <span class="field-label">Öğün adı (isteğe bağlı)</span>
+                <input
+                  id="manual-meal-name"
+                  type="text"
+                  placeholder="Örn: Kahvaltı tabağı"
+                />
+              </label>
+              <div class="grid-2">
+                <label class="field">
+                  <span class="field-label">Kalori (kcal) *</span>
+                  <input
+                    id="manual-meal-kcal"
+                    type="number"
+                    inputmode="decimal"
+                    min="1"
+                    max="10000"
+                    placeholder="350"
+                    required
+                  />
+                </label>
+                <label class="field">
+                  <span class="field-label">Protein (g)</span>
+                  <input
+                    id="manual-meal-protein"
+                    type="number"
+                    inputmode="decimal"
+                    min="0"
+                    max="1000"
+                    step="0.1"
+                    placeholder="0"
+                  />
+                </label>
+                <label class="field">
+                  <span class="field-label">Yağ (g)</span>
+                  <input
+                    id="manual-meal-fat"
+                    type="number"
+                    inputmode="decimal"
+                    min="0"
+                    max="1000"
+                    step="0.1"
+                    placeholder="0"
+                  />
+                </label>
+                <label class="field">
+                  <span class="field-label">Karbonhidrat (g)</span>
+                  <input
+                    id="manual-meal-carbs"
+                    type="number"
+                    inputmode="decimal"
+                    min="0"
+                    max="1000"
+                    step="0.1"
+                    placeholder="0"
+                  />
+                </label>
+              </div>
+              <button type="submit" class="btn btn--primary btn--full">
+                Öğünü Kaydet
+              </button>
+            </form>
+          </article>
+
+          <!-- Sub-tab: Spor (Flexible Activities) -->
+          <article id="add-panel-sport" class="card add-subpanel hidden">
+            <div class="card-header-row">
+              <div>
+                <h2 class="card-title">Aktiviteler / Spor</h2>
+                <p class="card-sub">
+                  Günlük yürüyüşler adımdan hesaplanır; buraya sadece ekstra sporlarını ekle.
+                </p>
+              </div>
+              <span id="activity-total-label" class="muted-meta tabular">0 kcal</span>
+            </div>
+
+            <div id="activity-presets" class="preset-chips" role="group" aria-label="Hazır aktivite önerileri">
+              <button type="button" class="preset-chip" data-preset-id="weights">Ağırlık (45 dk)</button>
+              <button type="button" class="preset-chip" data-preset-id="zumba">Zumba / Dans (45 dk)</button>
+              <button type="button" class="preset-chip" data-preset-id="swim">Yüzme (30 dk)</button>
+              <button type="button" class="preset-chip" data-preset-id="pilates">Pilates / Yoga (45 dk)</button>
+              <button type="button" class="preset-chip" data-preset-id="run">Koşu / Kardiyo (30 dk)</button>
+            </div>
+
+            <form id="activity-form" class="stack-form">
+              <label class="field">
+                <span class="field-label">Aktivite adı</span>
+                <input
+                  id="activity-name"
+                  type="text"
+                  maxlength="60"
+                  placeholder="Örn: Zumba"
+                  required
+                />
+              </label>
+              <div class="grid-2">
+                <label class="field">
+                  <span class="field-label">Yakılan kalori (kcal) *</span>
+                  <input
+                    id="activity-kcal"
+                    type="number"
+                    inputmode="numeric"
+                    min="1"
+                    max="4000"
+                    placeholder="250"
+                    required
+                  />
+                </label>
+                <label class="field">
+                  <span class="field-label">Süre (dk)</span>
+                  <input
+                    id="activity-duration"
+                    type="number"
+                    inputmode="numeric"
+                    min="1"
+                    max="600"
+                    placeholder="45"
+                  />
+                </label>
+              </div>
+              <button type="submit" class="btn btn--primary btn--full">Aktivite Ekle</button>
+            </form>
+
+            <div class="divider-line"></div>
+            <ul id="add-activity-list" class="meal-list"></ul>
+            <p id="activity-empty-state" class="empty-state">
+              Bugün henüz aktivite eklenmedi.
+            </p>
+          </article>
+
+          <!-- Sub-tab: Adım (Draft + Explicit Save) -->
+          <article id="add-panel-steps" class="card add-subpanel hidden">
+            <div class="card-header-row">
+              <div>
+                <h2 class="card-title">Günlük Adım</h2>
+                <p id="step-bonus-note" class="card-sub step-bonus-note tabular">
+                  +0 kcal (4.000 baz adım hedefe dahil)
+                </p>
+              </div>
+              <span class="macro-val tabular">
+                <strong id="steps-current">0</strong> / <span id="steps-target">6.000</span>
+              </span>
+            </div>
+            <div class="bar-track bar-track--tall">
+              <div id="steps-bar" class="bar-fill bar-fill--steps"></div>
+            </div>
+            <div class="steps-controls">
+              <input
+                id="steps-input"
+                type="number"
+                inputmode="numeric"
+                min="0"
+                max="60000"
+                step="100"
+                aria-label="Günlük adım sayısı"
+                placeholder="0"
+              />
+              <button type="button" class="chip-btn" data-add-steps="1000">+1.000</button>
+              <button type="button" class="chip-btn" data-add-steps="2500">+2.500</button>
+            </div>
+            <button id="save-steps-btn" type="button" class="btn btn--primary btn--full steps-save-btn">
+              Adımı Kaydet
+            </button>
+          </article>
+
+          <!-- Sub-tab: Kilo -->
+          <article id="add-panel-weight" class="card add-subpanel hidden">
+            <h2 id="weight-card-title" class="card-title">Bugünün Kilosu</h2>
+            <p class="card-sub">
+              Günlük dalgalanmalar doğaldır; asıl yönü Grafik sekmesindeki 7 günlük ortalama gösterir.
+            </p>
+            <form id="weight-form" class="stack-form">
+              <label class="field">
+                <span class="field-label">Kilo (kg)</span>
+                <input
+                  id="weight-input"
+                  type="number"
+                  inputmode="decimal"
+                  min="25"
+                  max="300"
+                  step="0.1"
+                  placeholder="Örn: 61.4"
+                  required
+                />
+              </label>
+
+              <label class="cycle-toggle-card" for="weight-cycle-toggle">
+                <input id="weight-cycle-toggle" type="checkbox" class="cycle-toggle-input" />
+                <span class="cycle-toggle-pill" aria-hidden="true"></span>
+                <span class="cycle-toggle-text">
+                  <strong class="cycle-toggle-title">Ödem / Regl dönemi</strong>
+                  <span class="cycle-toggle-sub">Bu günlerde tartıda +1–2 kg dalgalanma tamamen normaldir.</span>
+                </span>
+              </label>
+
+              <button type="submit" class="btn btn--primary btn--full">Kiloyu Kaydet</button>
+            </form>
+          </article>
+        </section>
+
+        <!-- TAB 3: GRAFİK -->
+        <section id="tab-progress" class="tab-panel hidden" aria-labelledby="nav-progress">
+          <button id="progress-weight-btn" type="button" class="btn btn--soft btn--full">
+            Bugünkü Kiloyu Gir / Güncelle
+          </button>
+
+          <article class="card">
+            <div class="card-header-row">
+              <div>
+                <h2 class="card-title">Kilo Seyri</h2>
+                <p id="weight-trend-summary" class="card-sub">
+                  Veriler toplandıkça haftalık ortalama çizgisi belirir.
+                </p>
+              </div>
+            </div>
+            <div class="chart-legend">
+              <span class="legend-item">
+                <span class="legend-swatch legend-swatch--dot" aria-hidden="true"></span>
+                Günlük ölçüm
+              </span>
+              <span class="legend-item">
+                <span class="legend-swatch legend-swatch--line" aria-hidden="true"></span>
+                7 günlük ortalama
+              </span>
+              <span class="legend-item">
+                <span class="legend-swatch legend-swatch--cycle" aria-hidden="true"></span>
+                Ödem / Regl
+              </span>
+            </div>
+            <div id="weight-chart-container" class="chart-container"></div>
+            <p id="weight-chart-tooltip" class="chart-tooltip-bar">
+              Detay görmek için grafikteki bir noktaya dokun.
+            </p>
+            <p id="weight-cycle-note" class="cycle-note hidden"></p>
+          </article>
+
+          <div class="stat-grid-2">
+            <article class="card stat-card">
+              <span class="stat-label">Haftalık Ort. Kalori</span>
+              <strong id="weekly-avg-kcal" class="stat-value tabular">—</strong>
+              <span id="weekly-avg-kcal-note" class="stat-note">son 7 gün</span>
+              <span id="progress-weekly-balance" class="stat-note stat-note--weekly tabular"></span>
+            </article>
+            <article class="card stat-card">
+              <span class="stat-label">Haftalık Ort. Su</span>
+              <strong id="weekly-avg-water" class="stat-value tabular">—</strong>
+              <span id="weekly-avg-water-note" class="stat-note">son 7 gün</span>
+            </article>
+          </div>
+
+          <button
+            id="progress-collection-btn"
+            type="button"
+            class="card collection-summary-card"
+            aria-haspopup="dialog"
+            aria-controls="collection-modal"
+          >
+            <div class="collection-summary-text">
+              <span class="collection-summary-label">Koleksiyon &amp; Dekorlar</span>
+              <span id="progress-collection-text" class="collection-summary-value tabular">
+                Balık Koleksiyonu: 0 / 8 tür · Dekorlar: 0 / 4
+              </span>
+            </div>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="m9 18 6-6-6-6" />
+            </svg>
+          </button>
+        </section>
+
+        <!-- TAB 3: AYARLAR -->
+        <section id="tab-settings" class="tab-panel hidden" aria-labelledby="nav-settings">
+          <article class="card">
+            <h2 class="card-title">Hedefler ve Profil</h2>
+            <p class="card-sub">İhtiyacına göre hedeflerini dilediğin zaman güncelle.</p>
+            <form id="settings-form" class="stack-form">
+              <label class="field">
+                <span class="field-label">Görünür Ad</span>
+                <input id="setting-display-name" type="text" maxlength="40" required />
+              </label>
+              <div class="grid-2">
+                <label class="field">
+                  <span class="field-label">Kalori Hedefi (kcal)</span>
+                  <input id="setting-calorie-target" type="number" inputmode="numeric" min="800" max="6000" required />
+                </label>
+                <label class="field">
+                  <span class="field-label">Su Hedefi (ml)</span>
+                  <input id="setting-water-target" type="number" inputmode="numeric" min="500" max="8000" step="50" required />
+                </label>
+                <label class="field">
+                  <span class="field-label">Protein Hedefi (g)</span>
+                  <input id="setting-protein-target" type="number" inputmode="numeric" min="20" max="400" required />
+                </label>
+                <label class="field">
+                  <span class="field-label">Yağ Hedefi (g)</span>
+                  <input id="setting-fat-target" type="number" inputmode="numeric" min="15" max="250" required />
+                </label>
+                <label class="field">
+                  <span class="field-label">Adım Hedefi</span>
+                  <input id="setting-step-target" type="number" inputmode="numeric" min="1000" max="50000" step="500" required />
+                </label>
+                <label class="field">
+                  <span class="field-label">Baz Adım (hedefe dahil)</span>
+                  <input id="setting-step-baseline" type="number" inputmode="numeric" min="0" max="20000" step="250" required />
+                </label>
+              </div>
+              <label class="field">
+                <span class="field-label">1.000 Ekstra Adım Başına kcal</span>
+                <input id="setting-kcal-per-1000" type="number" inputmode="decimal" min="0" max="150" step="1" required />
+              </label>
+              <button type="submit" class="btn btn--primary btn--full">Ayarları Kaydet</button>
+            </form>
+          </article>
+
+          <!-- Collapsible Simulation Mode -->
+          <article class="card">
+            <details id="simulation-details" class="details-block">
+              <summary class="details-summary">
+                <span>Simülasyon Modu</span>
+                <span class="muted-meta">Görsel önizleme</span>
+              </summary>
+              <div class="details-body">
+                <p class="card-sub">
+                  Gerçek kayıt tarihlerini bozmadan akvaryumun boş geçen günlere göre nasıl değiştiğini önizle.
+                </p>
+                <div class="sim-slider-wrap">
+                  <div class="macro-head">
+                    <span class="field-label">Boş geçen gün (daysGap)</span>
+                    <strong id="sim-days-label" class="tabular">Gerçek durum</strong>
+                  </div>
+                  <input
+                    id="sim-days-range"
+                    type="range"
+                    min="0"
+                    max="5"
+                    step="1"
+                    value="0"
+                    aria-label="Simülasyon boş gün sayısı"
+                  />
+                  <div class="sim-scale tabular" aria-hidden="true">
+                    <span>0</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span>
+                  </div>
+                </div>
+                <div class="btn-row-2">
+                  <button id="sim-reset-btn" type="button" class="btn btn--ghost">
+                    Gerçeğe Dön
+                  </button>
+                  <button id="sim-test-meal-btn" type="button" class="btn btn--soft">
+                    Hızlı Büyüme Testi (+1)
+                  </button>
+                </div>
+                <button id="sim-preview-all-btn" type="button" class="btn btn--soft btn--full">
+                  Tüm Balık &amp; Dekorları Önizle
+                </button>
+              </div>
+            </details>
+          </article>
+
+          <!-- Reminder Card (iOS Shortcuts guide) -->
+          <article class="card">
+            <h2 class="card-title">Hatırlatma</h2>
+            <p class="card-sub">
+              iPhone'da her gün sakin bir hatırlatma kurmak istersen:
+            </p>
+            <details class="details-block reminder-guide">
+              <summary class="details-summary reminder-guide-summary">
+                <span>iPhone hatırlatıcı nasıl kurulur?</span>
+                <span class="guide-chevron" aria-hidden="true">▾</span>
+              </summary>
+              <ol class="steps-list">
+                <li>iPhone'da <strong>Kestirmeler</strong> uygulamasını aç ve <strong>Otomasyon</strong> sekmesine geç.</li>
+                <li><strong>+</strong> ile <strong>Günün Saati</strong> seç (ör. her gün 20:30) ve <em>Hemen Çalıştır</em>'ı aç.</li>
+                <li>İşlem olarak <strong>Bildirim Göster</strong> ekle ve içine <em>"Su ve öğün kaydını kontrol et"</em> yaz.</li>
+              </ol>
+            </details>
+          </article>
+
+          <!-- Account & Demo Info -->
+          <article class="card">
+            <h2 class="card-title">Hesap ve Veri</h2>
+            <p id="account-mode-text" class="card-sub">
+              Verilerin bu cihazda yerel olarak saklanıyor.
+            </p>
+            <div class="stack-actions">
+              <button id="demo-clear-data-btn" type="button" class="btn btn--ghost btn--full hidden">
+                Örnek Verileri Temizle / Sıfırla
+              </button>
+              <button id="demo-apply-sample-btn" type="button" class="btn btn--soft btn--full hidden">
+                Örnek Test Verilerini Yükle
+              </button>
+              <button id="signout-btn" type="button" class="btn btn--ghost btn--full hidden">
+                Çıkış Yap
+              </button>
+            </div>
+          </article>
+        </section>
+      </main>
+
+      <!-- Fixed 4-Tab Bottom Navigation Bar -->
+      <nav class="bottom-nav" aria-label="Ana menü">
+        <button
+          id="nav-today"
+          type="button"
+          class="nav-item is-active"
+          data-tab="today"
+          aria-current="page"
+        >
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M2 12c2.5-3.5 6.5-5 11-5 3.8 0 6.8 1.7 9 5-2.2 3.3-5.2 5-9 5-4.5 0-8.5-1.5-11-5Z" />
+            <path d="M2 12 1 8m1 4-1 4" />
+            <circle cx="15.5" cy="11" r="1" fill="currentColor" stroke="none" />
+          </svg>
+          <span>Bugün</span>
+        </button>
+
+        <button
+          id="nav-add"
+          type="button"
+          class="nav-item"
+          data-tab="add"
+        >
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9" />
+            <path d="M12 8v8M8 12h8" />
+          </svg>
+          <span>Ekle</span>
+        </button>
+
+        <button
+          id="nav-progress"
+          type="button"
+          class="nav-item"
+          data-tab="progress"
+        >
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 17l5-5 4 4 8-9" />
+            <path d="M16 7h4v4" />
+          </svg>
+          <span>Grafik</span>
+        </button>
+
+        <button
+          id="nav-settings"
+          type="button"
+          class="nav-item"
+          data-tab="settings"
+        >
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6" />
+          </svg>
+          <span>Ayarlar</span>
+        </button>
+      </nav>
+    </div>
+
+    <!-- Cozy Fish Collection & Permanent Decor Modal -->
+    <div
+      id="collection-modal"
+      class="modal-backdrop hidden"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="collection-modal-title"
+    >
+      <div class="modal-sheet">
+        <div class="modal-header">
+          <h2 id="collection-modal-title" class="modal-title">Koleksiyon</h2>
+          <button
+            id="collection-modal-close"
+            type="button"
+            class="icon-btn modal-close-btn"
+            aria-label="Kapat"
+          >
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+              <path d="M18 6 6 18M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+
+        <div class="modal-body">
+          <section class="modal-section" aria-labelledby="collection-species-heading">
+            <div class="modal-section-head">
+              <h3 id="collection-species-heading" class="modal-section-title">Balık Türleri</h3>
+              <span id="collection-species-count" class="muted-meta tabular">0 / 8 tür keşfedildi</span>
+            </div>
+            <div id="collection-species-grid" class="species-grid"></div>
+          </section>
+
+          <section class="modal-section" aria-labelledby="collection-decor-heading">
+            <div class="modal-section-head">
+              <h3 id="collection-decor-heading" class="modal-section-title">Akvaryum Dekorları</h3>
+              <span id="collection-decor-count" class="muted-meta tabular">0 / 4 açıldı</span>
+            </div>
+            <div id="collection-decor-list" class="decor-list"></div>
+          </section>
+
+          <p class="collection-reassure">
+            Dekorlar ve keşfedilen türler sıfırlamadan etkilenmez, hep seninle kalır.
+          </p>
+        </div>
+      </div>
+    </div>
+
+    <!-- In-App Fullscreen Aquarium Overlay (iOS PWA-safe, no requestFullscreen API) -->
+    <div
+      id="aquarium-fullscreen-modal"
+      class="fullscreen-aquarium-overlay hidden"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Tam ekran akvaryum görünümü"
+    >
+      <div id="fullscreen-tank-host" class="fullscreen-tank-host"></div>
+
+      <button
+        id="close-fullscreen-btn"
+        type="button"
+        class="fullscreen-close-btn"
+        aria-label="Tam ekranı kapat"
+      >
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+          <path d="M18 6 6 18M6 6l12 12" />
+        </svg>
+      </button>
+
+      <div id="fullscreen-status-pill" class="fullscreen-status-pill tabular" aria-live="polite">
+        <span id="fullscreen-kcal-status">1.500 kcal kaldı</span>
+        <span class="meta-sep" aria-hidden="true">&middot;</span>
+        <span id="fullscreen-water-status">0 / 2.000 ml su</span>
+      </div>
+    </div>
+
+    <!-- Calm Toast Feedback -->
+    <div id="toast-root" class="toast-root" aria-live="polite" aria-atomic="true"></div>
+
+    <script type="module" src="./js/app.js"></script>
+  </body>
+</html>
