@@ -76,7 +76,7 @@ function sanitizeParsedMeal(
   return {
     summary_name: String(raw.summary_name || fallbackName).slice(0, 80),
     items,
-    total_calories: Math.round(toSafeNumber(raw.total_calories || sumKcal)),
+    total_calories: sumKcal > 0 ? Math.round(sumKcal) : Math.round(toSafeNumber(raw.total_calories)),
     total_protein_g: toSafeNumber(raw.total_protein_g ?? sumProtein),
     total_fat_g: toSafeNumber(raw.total_fat_g ?? sumFat),
     total_carbs_g: toSafeNumber(raw.total_carbs_g ?? sumCarbs),
@@ -263,6 +263,9 @@ Deno.serve(async (req: Request) => {
   const prompt = [
     'Sen sakin ve gerçekçi bir Türk beslenme yardımcısısın.',
     'Aşağıdaki Türkçe öğün metnini ayrıştır ve makul porsiyon varsayımlarıyla kalori ile makro besin değerlerini tahmin et.',
+    'Varsayılan porsiyonlarda Türkiye ev ölçülerini baz al (abartılı tepeleme yerine silme/orta kaşık):',
+    'Belirtilmedikçe yaklaşık 1 yemek kaşığı yoğurt = 25 g, 1 yemek kaşığı yulaf = 10 g, 1 yemek kaşığı tahin = 12 g gibi gerçekçi değerler kullan.',
+    'Her kalemin portion alanına yaklaşık gramını mutlaka yaz (ör. "1 yemek kaşığı (~12 g)").',
     'Yanıtı yalnızca geçerli JSON olarak döndür.',
     'Beklenen JSON şeması:',
     '{',
