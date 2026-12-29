@@ -62,6 +62,64 @@ function normalizeStringArray(raw) {
   );
 }
 
+export function sanitizeMealItems(rawItems) {
+  if (!Array.isArray(rawItems)) return [];
+  return rawItems.slice(0, 20).map((entry) => {
+    const obj = entry && typeof entry === 'object' ? entry : {};
+    return {
+      name: String(obj.name || 'Öğe').slice(0, 60),
+      portion: String(obj.portion || '').slice(0, 60),
+      calories: Math.max(0, Math.round(Number(obj.calories) || 0)),
+      protein_g: Math.max(0, Math.round((Number(obj.protein_g) || 0) * 10) / 10),
+      fat_g: Math.max(0, Math.round((Number(obj.fat_g) || 0) * 10) / 10),
+      carbs_g: Math.max(0, Math.round((Number(obj.carbs_g) || 0) * 10) / 10),
+    };
+  });
+}
+
+function round1(val) {
+  return Math.max(0, Math.round((Number(val) || 0) * 10) / 10);
+}
+
+export function scaleMealFields(meal, factor) {
+  const safeFactor = Math.max(0.1, Number(factor) || 1);
+  const items = sanitizeMealItems(meal?.items).map((item) => ({
+    ...item,
+    calories: Math.max(0, Math.round(item.calories * safeFactor)),
+    protein_g: round1(item.protein_g * safeFactor),
+    fat_g: round1(item.fat_g * safeFactor),
+    carbs_g: round1(item.carbs_g * safeFactor),
+  }));
+  return {
+    calories: Math.max(0, Math.round((Number(meal?.calories) || 0) * safeFactor)),
+    protein_g: round1((Number(meal?.protein_g) || 0) * safeFactor),
+    fat_g: round1((Number(meal?.fat_g) || 0) * safeFactor),
+    carbs_g: round1((Number(meal?.carbs_g) || 0) * safeFactor),
+    items,
+  };
+}
+
+function isMissingMealDetailColumnError(err) {
+  if (!err) return false;
+  const code = String(err.code || '');
+  const msg = String(err.message || err.details || '');
+  const mentionsCol = /\bitems\b|\bnote\b/i.test(msg);
+  return (code === 'PGRST204' || code === '42703') && mentionsCol;
+}
+
+function normalizeMealEntry(row) {
+  if (!row) return null;
+  return {
+    ...row,
+    calories: Math.max(0, Math.round(Number(row.calories) || 0)),
+    protein_g: round1(row.protein_g),
+    fat_g: round1(row.fat_g),
+    carbs_g: round1(row.carbs_g),
+    items: sanitizeMealItems(row.items),
+    note: typeof row.note === 'string' ? row.note : '',
+  };
+}
+
 export function normalizeAquariumState(raw) {
   const safe = raw || {};
   return {
@@ -745,16 +803,19 @@ export class DataStore {
       };
       const todayMeals = state.meal_entries
         .filter((m) => m.log_date === today)
-        .sort((a, b) => (a.created_at || '').localeCompare(b.created_at || ''));
+        .sort((a, b) => (a.created_at || '').localeCompare(b.created_at || ''))
+        .map(normalizeMealEntry);
       const yesterdayMeals = state.meal_entries
         .filter((m) => m.log_date === yesterday)
-        .sort((a, b) => (a.created_at || '').localeCompare(b.created_at || ''));
-      const weekMeals = state.meal_entries.filter(
-        (m) => m.log_date >= fetchStart && m.log_date <= fetchEnd
-      );
+        .sort((a, b) => (a.created_at || '').localeCompare(b.created_at || ''))
+        .map(normalizeMealEntry);
+      const weekMeals = state.meal_entries
+        .filter((m) => m.log_date >= fetchStart && m.log_date <= fetchEnd)
+        .map(normalizeMealEntry);
       const recentMeals = state.meal_entries
         .filter((m) => m.log_date >= recentStart && m.log_date <= today)
-        .sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
+        .sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''))
+        .map(normalizeMealEntry);
       const todayWater = state.water_entries
         .filter((w) => w.log_date === today)
         .sort((a, b) => (a.created_at || '').localeCompare(b.created_at || ''));
@@ -897,8 +958,10 @@ export class DataStore {
     if (weightsRes.error) throw weightsRes.error;
 
     const weekDailyLogs = weekDailyRes.data || [];
-    const weekMeals = weekMealsRes.data || [];
-    const recentMeals = recentMealsRes.error ? weekMeals : (recentMealsRes.data || []);
+    const weekMeals = (weekMealsRes.data || []).map(normalizeMealEntry);
+    const recentMeals = recentMealsRes.error
+      ? weekMeals
+      : (recentMealsRes.data || []).map(normalizeMealEntry);
     const weekWater = weekWaterRes.data || [];
     // If optional new tables haven't been created in Supabase yet, degrade gracefully to []
     const weekWorkouts = weekWorkoutsRes.error ? [] : (weekWorkoutsRes.data || []);
@@ -1093,41 +1156,72 @@ export class DataStore {
   }
 
   async addMeal(
-    { name, calories, protein_g = 0, fat_g = 0, carbs_g = 0, source = 'manual', log_date = null },
+    {
+      name,
+      calories,
+      protein_g = 0,
+      fat_g = 0,
+      carbs_g = 0,
+      source = 'manual',
+      log_date = null,
+      items = [],
+      note = '',
+      created_at = null,
+    },
     { currentAquariumState, currentTodayCalories = 0, dailyTarget = 1500 }
   ) {
     const today = getTodayLocal();
     const targetDate = log_date || today;
-    const cleanEntry = {
+    const cleanItems = sanitizeMealItems(items);
+    const cleanNote = typeof note === 'string' ? note.slice(0, 240) : '';
+    const baseEntry = {
       log_date: targetDate,
       name: (name || '').trim() || 'Öğün',
       calories: Math.max(0, Math.round(Number(calories) || 0)),
-      protein_g: Math.max(0, Math.round((Number(protein_g) || 0) * 10) / 10),
-      fat_g: Math.max(0, Math.round((Number(fat_g) || 0) * 10) / 10),
-      carbs_g: Math.max(0, Math.round((Number(carbs_g) || 0) * 10) / 10),
+      protein_g: round1(protein_g),
+      fat_g: round1(fat_g),
+      carbs_g: round1(carbs_g),
       source: source === 'ai' ? 'ai' : 'manual',
     };
+    const timestamp = created_at || nowIso();
 
     let insertedId = null;
     if (this.isDemo) {
       insertedId = makeId('meal');
       this.demoState.meal_entries.push({
         id: insertedId,
-        ...cleanEntry,
-        created_at: nowIso(),
+        ...baseEntry,
+        items: cleanItems,
+        note: cleanNote,
+        created_at: timestamp,
       });
       saveDemoState(this.demoState);
     } else {
       const client = await getSupabaseClient();
-      const { data: inserted, error: mealErr } = await client
+      let { data: inserted, error: mealErr } = await client
         .from('meal_entries')
         .insert({
           user_id: this.userId,
-          ...cleanEntry,
-          created_at: nowIso(),
+          ...baseEntry,
+          items: cleanItems,
+          note: cleanNote,
+          created_at: timestamp,
         })
         .select('id')
         .single();
+      if (mealErr && isMissingMealDetailColumnError(mealErr)) {
+        const retry = await client
+          .from('meal_entries')
+          .insert({
+            user_id: this.userId,
+            ...baseEntry,
+            created_at: timestamp,
+          })
+          .select('id')
+          .single();
+        inserted = retry.data;
+        mealErr = retry.error;
+      }
       if (mealErr) throw mealErr;
       insertedId = inserted?.id || null;
     }
@@ -1147,7 +1241,7 @@ export class DataStore {
       };
     }
 
-    const nextTodayCalories = currentTodayCalories + cleanEntry.calories;
+    const nextTodayCalories = currentTodayCalories + baseEntry.calories;
     const recon = await this.reconcileTodayGrowth({
       currentAquariumState,
       todayCalories: nextTodayCalories,
@@ -1156,6 +1250,55 @@ export class DataStore {
       hasMealsToday: true,
     });
     return { ...recon, mealId: insertedId, logDate: targetDate };
+  }
+
+  async updateMeal(mealId, { name, calories, protein_g, fat_g, carbs_g, items, note }) {
+    const patch = {};
+    if (name !== undefined) patch.name = String(name || '').trim() || 'Öğün';
+    if (calories !== undefined) patch.calories = Math.max(0, Math.round(Number(calories) || 0));
+    if (protein_g !== undefined) patch.protein_g = round1(protein_g);
+    if (fat_g !== undefined) patch.fat_g = round1(fat_g);
+    if (carbs_g !== undefined) patch.carbs_g = round1(carbs_g);
+
+    const detailPatch = {};
+    if (items !== undefined) detailPatch.items = sanitizeMealItems(items);
+    if (note !== undefined) detailPatch.note = typeof note === 'string' ? note.slice(0, 240) : '';
+
+    if (this.isDemo) {
+      const idx = this.demoState.meal_entries.findIndex((m) => m.id === mealId);
+      if (idx === -1) return null;
+      const updated = {
+        ...this.demoState.meal_entries[idx],
+        ...patch,
+        ...detailPatch,
+      };
+      this.demoState.meal_entries[idx] = updated;
+      saveDemoState(this.demoState);
+      return normalizeMealEntry(updated);
+    }
+
+    const client = await getSupabaseClient();
+    const fullPatch = { ...patch, ...detailPatch };
+    let { data, error } = await client
+      .from('meal_entries')
+      .update(fullPatch)
+      .eq('id', mealId)
+      .eq('user_id', this.userId)
+      .select('*')
+      .single();
+    if (error && isMissingMealDetailColumnError(error)) {
+      const retry = await client
+        .from('meal_entries')
+        .update(patch)
+        .eq('id', mealId)
+        .eq('user_id', this.userId)
+        .select('*')
+        .single();
+      data = retry.data;
+      error = retry.error;
+    }
+    if (error) throw error;
+    return normalizeMealEntry(data);
   }
 
   async copyMealsToDate(
@@ -1168,39 +1311,52 @@ export class DataStore {
     }
     const today = getTodayLocal();
     const baseTime = Date.now();
-    const cleanRows = sourceMeals.map((m, idx) => ({
+    const baseRows = sourceMeals.map((m, idx) => ({
       log_date: targetDate,
       name: (m?.name || '').trim() || 'Öğün',
       calories: Math.max(0, Math.round(Number(m?.calories) || 0)),
-      protein_g: Math.max(0, Math.round((Number(m?.protein_g) || 0) * 10) / 10),
-      fat_g: Math.max(0, Math.round((Number(m?.fat_g) || 0) * 10) / 10),
-      carbs_g: Math.max(0, Math.round((Number(m?.carbs_g) || 0) * 10) / 10),
+      protein_g: round1(m?.protein_g),
+      fat_g: round1(m?.fat_g),
+      carbs_g: round1(m?.carbs_g),
       source: m?.source === 'ai' ? 'ai' : 'manual',
       created_at: new Date(baseTime + idx).toISOString(),
+    }));
+    const fullRows = sourceMeals.map((m, idx) => ({
+      ...baseRows[idx],
+      items: sanitizeMealItems(m?.items),
+      note: typeof m?.note === 'string' ? m.note.slice(0, 240) : '',
     }));
 
     let mealIds = [];
     if (this.isDemo) {
-      const inserted = cleanRows.map((row) => ({ id: makeId('meal'), ...row }));
+      const inserted = fullRows.map((row) => ({ id: makeId('meal'), ...row }));
       this.demoState.meal_entries.push(...inserted);
       saveDemoState(this.demoState);
       mealIds = inserted.map((r) => r.id);
     } else {
       const client = await getSupabaseClient();
-      const { data, error } = await client
+      let { data, error } = await client
         .from('meal_entries')
-        .insert(cleanRows.map((row) => ({ user_id: this.userId, ...row })))
+        .insert(fullRows.map((row) => ({ user_id: this.userId, ...row })))
         .select('id');
+      if (error && isMissingMealDetailColumnError(error)) {
+        const retry = await client
+          .from('meal_entries')
+          .insert(baseRows.map((row) => ({ user_id: this.userId, ...row })))
+          .select('id');
+        data = retry.data;
+        error = retry.error;
+      }
       if (error) throw error;
       mealIds = (data || []).map((r) => r.id);
     }
 
-    const addedKcal = cleanRows.reduce((sum, row) => sum + row.calories, 0);
+    const addedKcal = baseRows.reduce((sum, row) => sum + row.calories, 0);
     if (targetDate < today) {
       const { nextState, didUpdate } = computeNextAquariumOnPastMeal(currentAquariumState, targetDate);
       const savedAqua = didUpdate ? await this.persistAquariumState(nextState) : currentAquariumState;
       return {
-        copiedCount: cleanRows.length,
+        copiedCount: baseRows.length,
         mealIds,
         aquariumState: savedAqua,
         graduatedSpecies: null,
@@ -1216,7 +1372,7 @@ export class DataStore {
       triggerGrowth: true,
       hasMealsToday: true,
     });
-    return { copiedCount: cleanRows.length, mealIds, ...recon };
+    return { copiedCount: baseRows.length, mealIds, ...recon };
   }
 
   async addFavoriteMeal({ name, calories, protein_g = 0, fat_g = 0, carbs_g = 0 }) {
@@ -1350,28 +1506,305 @@ export class DataStore {
     if (error) throw error;
   }
 
-  async addWater(amountMl) {
-    const today = getTodayLocal();
+  async addWater(amountMl, logDate = null) {
+    const targetDate = logDate || getTodayLocal();
     const cleanAmount = Math.max(1, Math.round(Number(amountMl) || 0));
 
     if (this.isDemo) {
-      this.demoState.water_entries.push({
+      const row = {
         id: makeId('water'),
-        log_date: today,
+        log_date: targetDate,
         amount_ml: cleanAmount,
         created_at: nowIso(),
-      });
+      };
+      this.demoState.water_entries.push(row);
+      saveDemoState(this.demoState);
+      return row;
+    }
+
+    const client = await getSupabaseClient();
+    const { data, error } = await client
+      .from('water_entries')
+      .insert({
+        user_id: this.userId,
+        log_date: targetDate,
+        amount_ml: cleanAmount,
+        created_at: nowIso(),
+      })
+      .select('*')
+      .single();
+    if (error) throw error;
+    return data;
+  }
+
+  /**
+   * Subtract up to amountMl from a specific date's water_entries (newest-first).
+   * Respects PostgreSQL CHECK (amount_ml > 0): deletes consumed rows and updates
+   * only the partially consumed row. Leaves zero negative or orphan rows.
+   */
+  async subtractWaterForDate(dateKey, amountMl = 200) {
+    const targetDate = dateKey || getTodayLocal();
+    const toRemove = Math.max(0, Math.round(Number(amountMl) || 0));
+    if (toRemove === 0) {
+      return { removedMl: 0 };
+    }
+
+    if (this.isDemo) {
+      const rows = (this.demoState.water_entries || [])
+        .filter((w) => w.log_date === targetDate)
+        .sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
+
+      let remaining = toRemove;
+      const idsToDelete = new Set();
+      const updates = new Map();
+
+      for (const row of rows) {
+        if (remaining <= 0) break;
+        const rowAmount = Math.max(0, Math.round(Number(row.amount_ml) || 0));
+        if (rowAmount <= remaining) {
+          idsToDelete.add(row.id);
+          remaining -= rowAmount;
+        } else {
+          updates.set(row.id, rowAmount - remaining);
+          remaining = 0;
+        }
+      }
+
+      this.demoState.water_entries = (this.demoState.water_entries || [])
+        .filter((w) => !idsToDelete.has(w.id))
+        .map((w) => (updates.has(w.id) ? { ...w, amount_ml: updates.get(w.id) } : w));
+      saveDemoState(this.demoState);
+      return { removedMl: toRemove - remaining };
+    }
+
+    const client = await getSupabaseClient();
+    const { data: rows, error: fetchErr } = await client
+      .from('water_entries')
+      .select('id, amount_ml, created_at')
+      .eq('user_id', this.userId)
+      .eq('log_date', targetDate)
+      .order('created_at', { ascending: false });
+    if (fetchErr) throw fetchErr;
+
+    let remaining = toRemove;
+    const idsToDelete = [];
+    let partialUpdate = null;
+
+    for (const row of rows || []) {
+      if (remaining <= 0) break;
+      const rowAmount = Math.max(0, Math.round(Number(row.amount_ml) || 0));
+      if (rowAmount <= remaining) {
+        idsToDelete.push(row.id);
+        remaining -= rowAmount;
+      } else {
+        partialUpdate = { id: row.id, amount_ml: rowAmount - remaining };
+        remaining = 0;
+      }
+    }
+
+    if (idsToDelete.length > 0) {
+      const { error: delErr } = await client
+        .from('water_entries')
+        .delete()
+        .eq('user_id', this.userId)
+        .in('id', idsToDelete);
+      if (delErr) throw delErr;
+    }
+
+    if (partialUpdate) {
+      const { error: updErr } = await client
+        .from('water_entries')
+        .update({ amount_ml: partialUpdate.amount_ml })
+        .eq('id', partialUpdate.id)
+        .eq('user_id', this.userId);
+      if (updErr) throw updErr;
+    }
+
+    return { removedMl: toRemove - remaining };
+  }
+
+  /**
+   * Set exact daily water total (ml) safely without double-counting or negative rows.
+   */
+  async setWaterTotalForDate(dateKey, targetMl) {
+    const targetDate = dateKey || getTodayLocal();
+    const cleanTarget = Math.max(0, Math.round(Number(targetMl) || 0));
+
+    if (this.isDemo) {
+      const currentRows = (this.demoState.water_entries || []).filter(
+        (w) => w.log_date === targetDate
+      );
+      const currentTotal = currentRows.reduce(
+        (sum, r) => sum + Math.max(0, Math.round(Number(r.amount_ml) || 0)),
+        0
+      );
+      if (cleanTarget === 0) {
+        this.demoState.water_entries = (this.demoState.water_entries || []).filter(
+          (w) => w.log_date !== targetDate
+        );
+        saveDemoState(this.demoState);
+        return 0;
+      }
+      const delta = cleanTarget - currentTotal;
+      if (delta > 0) {
+        await this.addWater(delta, targetDate);
+      } else if (delta < 0) {
+        await this.subtractWaterForDate(targetDate, Math.abs(delta));
+      }
+      return cleanTarget;
+    }
+
+    const client = await getSupabaseClient();
+    const { data: rows, error: fetchErr } = await client
+      .from('water_entries')
+      .select('id, amount_ml')
+      .eq('user_id', this.userId)
+      .eq('log_date', targetDate);
+    if (fetchErr) throw fetchErr;
+
+    if (cleanTarget === 0) {
+      if ((rows || []).length > 0) {
+        const { error: delErr } = await client
+          .from('water_entries')
+          .delete()
+          .eq('user_id', this.userId)
+          .eq('log_date', targetDate);
+        if (delErr) throw delErr;
+      }
+      return 0;
+    }
+
+    const currentTotal = (rows || []).reduce(
+      (sum, r) => sum + Math.max(0, Math.round(Number(r.amount_ml) || 0)),
+      0
+    );
+    const delta = cleanTarget - currentTotal;
+    if (delta > 0) {
+      await this.addWater(delta, targetDate);
+    } else if (delta < 0) {
+      await this.subtractWaterForDate(targetDate, Math.abs(delta));
+    }
+    return cleanTarget;
+  }
+
+  /**
+   * Load full data for a single calendar date (used by History detail view for any date).
+   */
+  async loadDayData(dateKey) {
+    const targetDate = dateKey || getTodayLocal();
+    if (this.isDemo) {
+      const state = this.demoState;
+      const dailyLog = state.daily_logs?.[targetDate] || {
+        log_date: targetDate,
+        is_workout: false,
+        workout_type: null,
+        steps: 0,
+      };
+      const meals = (state.meal_entries || [])
+        .filter((m) => m.log_date === targetDate)
+        .sort((a, b) => (a.created_at || '').localeCompare(b.created_at || ''))
+        .map(normalizeMealEntry);
+      const waterEntries = (state.water_entries || [])
+        .filter((w) => w.log_date === targetDate)
+        .sort((a, b) => (a.created_at || '').localeCompare(b.created_at || ''));
+      const totalWaterMl = waterEntries.reduce(
+        (sum, r) => sum + Math.max(0, Math.round(Number(r.amount_ml) || 0)),
+        0
+      );
+      const workouts = (state.workout_entries || [])
+        .filter((w) => w.log_date === targetDate)
+        .sort((a, b) => (a.created_at || '').localeCompare(b.created_at || ''));
+      const weightRow = (state.weight_entries || []).find((w) => w.log_date === targetDate) || null;
+      return {
+        log_date: targetDate,
+        dailyLog,
+        meals,
+        waterEntries,
+        totalWaterMl,
+        workouts,
+        weight: weightRow ? { ...weightRow, is_cycle_bloat: Boolean(weightRow.is_cycle_bloat) } : null,
+      };
+    }
+
+    const client = await getSupabaseClient();
+    const [dailyRes, mealsRes, waterRes, workoutsRes, weightRes] = await Promise.all([
+      client
+        .from('daily_logs')
+        .select('*')
+        .eq('user_id', this.userId)
+        .eq('log_date', targetDate)
+        .maybeSingle(),
+      client
+        .from('meal_entries')
+        .select('*')
+        .eq('user_id', this.userId)
+        .eq('log_date', targetDate)
+        .order('created_at', { ascending: true }),
+      client
+        .from('water_entries')
+        .select('*')
+        .eq('user_id', this.userId)
+        .eq('log_date', targetDate)
+        .order('created_at', { ascending: true }),
+      client
+        .from('workout_entries')
+        .select('*')
+        .eq('user_id', this.userId)
+        .eq('log_date', targetDate)
+        .order('created_at', { ascending: true }),
+      client
+        .from('weight_entries')
+        .select('*')
+        .eq('user_id', this.userId)
+        .eq('log_date', targetDate)
+        .maybeSingle(),
+    ]);
+
+    if (dailyRes.error) throw dailyRes.error;
+    if (mealsRes.error) throw mealsRes.error;
+    if (waterRes.error) throw waterRes.error;
+    if (weightRes.error) throw weightRes.error;
+
+    const waterEntries = waterRes.data || [];
+    const totalWaterMl = waterEntries.reduce(
+      (sum, r) => sum + Math.max(0, Math.round(Number(r.amount_ml) || 0)),
+      0
+    );
+
+    return {
+      log_date: targetDate,
+      dailyLog: dailyRes.data || {
+        log_date: targetDate,
+        is_workout: false,
+        workout_type: null,
+        steps: 0,
+      },
+      meals: (mealsRes.data || []).map(normalizeMealEntry),
+      waterEntries,
+      totalWaterMl,
+      workouts: workoutsRes.error ? [] : (workoutsRes.data || []),
+      weight: weightRes.data
+        ? { ...weightRes.data, is_cycle_bloat: Boolean(weightRes.data.is_cycle_bloat) }
+        : null,
+    };
+  }
+
+  async deleteWeight(dateKey) {
+    const targetDate = dateKey || getTodayLocal();
+    if (this.isDemo) {
+      this.demoState.weight_entries = (this.demoState.weight_entries || []).filter(
+        (w) => w.log_date !== targetDate
+      );
       saveDemoState(this.demoState);
       return;
     }
 
     const client = await getSupabaseClient();
-    const { error } = await client.from('water_entries').insert({
-      user_id: this.userId,
-      log_date: today,
-      amount_ml: cleanAmount,
-      created_at: nowIso(),
-    });
+    const { error } = await client
+      .from('weight_entries')
+      .delete()
+      .eq('user_id', this.userId)
+      .eq('log_date', targetDate);
     if (error) throw error;
   }
 

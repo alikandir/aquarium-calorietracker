@@ -6,8 +6,8 @@
 import { STEPS_TO_ADULT } from './config.js';
 import {
   addDays,
+  formatHistoryDayLabel,
   formatNumberTR,
-  formatShortTurkishDate,
   formatTurkishDate,
   getTodayLocal,
 } from './dateUtils.js';
@@ -27,6 +27,7 @@ import {
   getDecorMeta,
 } from './assets/decorRegistry.js';
 import { renderWeightChart } from './charts.js';
+import { renderHistoryDetailView, renderHistoryListView } from './historyPanel.js';
 
 const VALID_SPECIES_IDS = new Set(FISH_SPECIES.map((s) => s.id));
 import { parseMealWithAI } from './aiMealParser.js';
@@ -37,6 +38,7 @@ import {
   computeWeeklyBalance,
   DataStore,
   MAX_STEPS_CAP,
+  scaleMealFields,
 } from './storage.js';
 import {
   getCurrentSession,
@@ -62,7 +64,16 @@ let lightingTimerId = null;
 let deferredInstallPrompt = null;
 let activeTab = 'today';
 let activeAddSubTab = 'meal';
-let selectedAddDateMode = 'today'; // 'today' | 'yesterday'
+let historyTargetAddDate = null; // null => normal Ekle (always Bugün), YYYY-MM-DD => routed from Geçmiş
+let historyModalOpen = false;
+let historyView = 'list'; // 'list' | 'detail'
+let historySelectedDate = null;
+let historyDayData = null;
+let historyExpandedMealId = null;
+let historyBusy = false;
+let historyDepth = 0; // 0=closed, 1=list, 2=detail, 3=expanded meal
+let pendingHistoryPopSync = null;
+let lastAiParsedDraft = null;
 let macroDrawerOpen = false;
 let draftSteps = 0;
 let isCopyingYesterday = false;
@@ -93,12 +104,10 @@ const els = {
   tabSettings: $('tab-settings'),
   navButtons: Array.from(document.querySelectorAll('.nav-item')),
 
-  // Ekle date selector, segmented controls & subpanels
-  addDateTodayBtn: $('add-date-today-btn'),
-  addDateYesterdayBtn: $('add-date-yesterday-btn'),
-  addDateTodayLabel: $('add-date-today-label'),
-  addDateYesterdayLabel: $('add-date-yesterday-label'),
-  addYesterdayBanner: $('add-yesterday-banner'),
+  // Ekle contextual notice (only shown when routed from Geçmiş), segmented controls & subpanels
+  historyAddContext: $('history-add-context'),
+  historyAddContextText: $('history-add-context-text'),
+  historyAddBackBtn: $('history-add-back-btn'),
   addSegBtns: Array.from(document.querySelectorAll('.add-seg-btn')),
   addPanels: {
     meal: $('add-panel-meal'),
@@ -106,6 +115,21 @@ const els = {
     steps: $('add-panel-steps'),
     weight: $('add-panel-weight'),
   },
+
+  // History (Geçmiş) Modal
+  openHistoryBtn: $('open-history-btn'),
+  historyModal: $('history-modal'),
+  historyViewList: $('history-view-list'),
+  historyViewDetail: $('history-view-detail'),
+  historyCloseBtn: $('history-close-btn'),
+  historyDetailCloseBtn: $('history-detail-close-btn'),
+  historyBackBtn: $('history-back-btn'),
+  historyWeekAvg: $('history-week-avg'),
+  historyDaysList: $('history-days-list'),
+  historyDatePicker: $('history-date-picker'),
+  historyDetailTitle: $('history-detail-title'),
+  historyDetailBody: $('history-detail-body'),
+  historyAddMealBtn: $('history-add-meal-btn'),
 
   // Aquarium
   aquariumFishName: $('aquarium-fish-name'),
@@ -307,23 +331,17 @@ function showToast(message, durationMs = 2800, action = null) {
 
 function getSelectedAddDateKey() {
   const today = getTodayLocal();
-  return selectedAddDateMode === 'yesterday' ? addDays(today, -1) : today;
-}
-
-function isYesterdaySelected() {
-  return selectedAddDateMode === 'yesterday';
+  return historyTargetAddDate || today;
 }
 
 function getSelectedDateDailyLog() {
   if (!appData) return { steps: 0, is_workout: false };
-  return isYesterdaySelected()
-    ? (appData.yesterdayDailyLog || { log_date: getSelectedAddDateKey(), steps: 0, is_workout: false })
-    : (appData.dailyLog || { log_date: getTodayLocal(), steps: 0, is_workout: false });
+  return appData.dailyLog || { log_date: getTodayLocal(), steps: 0, is_workout: false };
 }
 
 function getSelectedDateWorkouts() {
   if (!appData) return [];
-  return isYesterdaySelected() ? (appData.yesterdayWorkouts || []) : (appData.todayWorkouts || []);
+  return appData.todayWorkouts || [];
 }
 
 function normalizeMealKey(name, calories) {
@@ -390,9 +408,9 @@ function maybeShowIosBanner() {
 
 function syncWeightFormForSelectedDate() {
   if (!appData) return;
-  const targetDate = getSelectedAddDateKey();
+  const targetDate = getTodayLocal();
   const existing = (appData.weights || []).find((w) => w.log_date === targetDate);
-  els.weightCardTitle.textContent = isYesterdaySelected() ? 'Dünün Kilosu' : 'Bugünün Kilosu';
+  els.weightCardTitle.textContent = 'Bugünün Kilosu';
   if (document.activeElement !== els.weightInput) {
     els.weightInput.value = existing ? String(existing.weight_kg) : '';
   }
@@ -400,31 +418,19 @@ function syncWeightFormForSelectedDate() {
 }
 
 function renderAddDateControls() {
-  const today = getTodayLocal();
-  const yesterday = addDays(today, -1);
-  els.addDateTodayLabel.textContent = formatShortTurkishDate(today);
-  els.addDateYesterdayLabel.textContent = formatShortTurkishDate(yesterday);
-
-  const isYesterday = isYesterdaySelected();
-  els.addDateTodayBtn.classList.toggle('is-active', !isYesterday);
-  els.addDateTodayBtn.setAttribute('aria-pressed', String(!isYesterday));
-  els.addDateYesterdayBtn.classList.toggle('is-active', isYesterday);
-  els.addDateYesterdayBtn.setAttribute('aria-pressed', String(isYesterday));
-  els.addYesterdayBanner.classList.toggle('hidden', !isYesterday);
+  const hasHistoryTarget = Boolean(historyTargetAddDate);
+  if (els.historyAddContext) {
+    els.historyAddContext.classList.toggle('hidden', !hasHistoryTarget);
+  }
+  if (hasHistoryTarget && els.historyAddContextText) {
+    const label = formatHistoryDayLabel(historyTargetAddDate, getTodayLocal());
+    els.historyAddContextText.textContent = `Geçmişten seçili gün: ${label}`;
+  }
 }
 
-function setAddDateMode(mode) {
-  selectedAddDateMode = mode === 'yesterday' ? 'yesterday' : 'today';
+function clearHistoryAddTarget() {
+  historyTargetAddDate = null;
   renderAddDateControls();
-  if (appData) {
-    const selectedLog = getSelectedDateDailyLog();
-    draftSteps = Math.min(MAX_STEPS_CAP, Math.max(0, Math.round(Number(selectedLog?.steps || 0))));
-    els.stepsInput.value = draftSteps > 0 ? String(draftSteps) : '';
-    renderStepsDraftPreview();
-    renderStepsAndActivities();
-    renderQuickMealsStrip();
-    syncWeightFormForSelectedDate();
-  }
 }
 
 function renderMacroDrawer() {
@@ -458,11 +464,8 @@ function setAddSubTab(subTab) {
   }
 }
 
-function openAddSubTab(subTab, dateMode = null) {
-  if (dateMode === 'today' || dateMode === 'yesterday') {
-    selectedAddDateMode = dateMode;
-  }
-  renderAddDateControls();
+function openAddSubTab(subTab) {
+  clearHistoryAddTarget();
   setAddSubTab(subTab);
   if (activeTab !== 'add') {
     switchTab('add');
@@ -471,7 +474,10 @@ function openAddSubTab(subTab, dateMode = null) {
   }
 }
 
-function switchTab(tabId) {
+function switchTab(tabId, { preserveHistoryAddTarget = false } = {}) {
+  if (!preserveHistoryAddTarget && historyTargetAddDate) {
+    historyTargetAddDate = null;
+  }
   activeTab = tabId;
   els.tabToday.classList.toggle('hidden', tabId !== 'today');
   els.tabAdd.classList.toggle('hidden', tabId !== 'add');
@@ -1029,16 +1035,14 @@ function renderStepsAndActivities() {
   els.todayActivitiesCard.classList.toggle('hidden', todayList.length === 0);
   populateActivityList(els.todayActivityList, todayList);
 
-  // Ekle -> Spor list (reflects selected Bugün / Dün target date)
+  // Ekle -> Spor list (always TODAY)
   const selectedWorkouts = getSelectedDateWorkouts();
   const selectedActivityKcal = selectedWorkouts.reduce(
     (sum, entry) => sum + Math.max(0, Number(entry?.calories_burned) || 0),
     0
   );
   els.activityTotalLabel.textContent = `+${formatNumberTR(selectedActivityKcal)} kcal`;
-  els.activityEmptyState.textContent = isYesterdaySelected()
-    ? 'Dün için henüz aktivite eklenmedi.'
-    : 'Bugün henüz aktivite eklenmedi.';
+  els.activityEmptyState.textContent = 'Bugün henüz aktivite eklenmedi.';
   els.activityEmptyState.classList.toggle('hidden', selectedWorkouts.length > 0);
   populateActivityList(els.addActivityList, selectedWorkouts);
 
@@ -1070,7 +1074,7 @@ function renderQuickMealsStrip() {
   const favorites = appData.favoriteMeals || [];
   const recents = getUniqueRecentMeals(6);
   const yesterdayMeals = appData.yesterdayMeals || [];
-  const canCopyYesterday = !isYesterdaySelected() && yesterdayMeals.length > 0;
+  const canCopyYesterday = !historyTargetAddDate && yesterdayMeals.length > 0;
 
   els.copyYesterdayBtn.classList.toggle('hidden', !canCopyYesterday);
   if (canCopyYesterday && !copyCooldownTimer && !isCopyingYesterday) {
@@ -1299,6 +1303,9 @@ function renderAll() {
   if (els.collectionModal && !els.collectionModal.classList.contains('hidden')) {
     renderCollectionModal();
   }
+  if (historyModalOpen && historyView === 'list') {
+    renderCurrentHistoryList();
+  }
   renderSettingsTab();
 }
 
@@ -1355,7 +1362,7 @@ async function handleToggleFavorite(meal) {
 }
 
 async function handleCopyYesterdayMeals() {
-  if (isCopyingYesterday || isYesterdaySelected()) return;
+  if (isCopyingYesterday || historyTargetAddDate) return;
   const sourceMeals = appData?.yesterdayMeals || [];
   if (sourceMeals.length === 0) return;
 
@@ -1403,6 +1410,7 @@ async function handleMealAdded(payload, source, { redirect = true, offerUndo = f
 
     const today = getTodayLocal();
     const targetDate = getSelectedAddDateKey();
+    const isFromHistory = Boolean(historyTargetAddDate);
     const isPast = targetDate < today;
 
     const prevMilestones = snapshotMilestones();
@@ -1424,12 +1432,13 @@ async function handleMealAdded(payload, source, { redirect = true, offerUndo = f
       offerUndo && mealId
         ? {
             label: 'Geri Al',
-            onClick: () => handleDeleteMeal(mealId, { silent: false, customMsg: 'Son öğün geri alındı.' }),
+            onClick: () => handleDeleteMeal(mealId, { customMsg: 'Son öğün geri alındı.' }),
           }
         : null;
 
     if (isPast) {
-      showToast(`${payload.name || 'Öğün'} dün için kaydedildi.`, 3400, undoAction);
+      const dateLabel = formatHistoryDayLabel(targetDate, today);
+      showToast(`${payload.name || 'Öğün'} (${dateLabel}) kaydedildi.`, 3400, undoAction);
     } else if (growthOutcome === 'rolled_back') {
       showToast(
         `Biraz fazla yem düştü (+${formatNumberTR(over)} kcal) — bugünkü büyüme adımı duraklatıldı.`,
@@ -1460,7 +1469,15 @@ async function handleMealAdded(payload, source, { redirect = true, offerUndo = f
     }
 
     if (redirect) {
-      switchTab('today');
+      if (isFromHistory) {
+        const returnDate = targetDate;
+        historyTargetAddDate = null;
+        renderAddDateControls();
+        switchTab('today');
+        await openHistoryToDate(returnDate);
+      } else {
+        switchTab('today');
+      }
     }
     return true;
   } catch {
@@ -1495,9 +1512,7 @@ async function handleAddActivity(e) {
     return;
   }
 
-  const today = getTodayLocal();
-  const targetDate = getSelectedAddDateKey();
-  const isPast = targetDate < today;
+  const targetDate = getTodayLocal();
 
   try {
     await store.addWorkoutEntry({
@@ -1506,8 +1521,8 @@ async function handleAddActivity(e) {
       duration_min: duration,
       log_date: targetDate,
     });
-    const currentList = isPast ? (appData.yesterdayWorkouts || []) : (appData.todayWorkouts || []);
-    const currentLog = isPast ? (appData.yesterdayDailyLog || {}) : (appData.dailyLog || {});
+    const currentList = appData.todayWorkouts || [];
+    const currentLog = appData.dailyLog || {};
     await store.upsertDailyLog({
       is_workout: currentList.length + 1 > 0,
       workout_type: null,
@@ -1516,14 +1531,8 @@ async function handleAddActivity(e) {
     });
     els.activityForm.reset();
     await refreshData();
-    if (!isPast) {
-      await reconcileAndRenderTargetShift();
-    }
-    showToast(
-      isPast
-        ? `${name} (+${formatNumberTR(kcal)} kcal) dün için kaydedildi.`
-        : `${name} (+${formatNumberTR(kcal)} kcal) eklendi.`
-    );
+    await reconcileAndRenderTargetShift();
+    showToast(`${name} (+${formatNumberTR(kcal)} kcal) eklendi.`);
     switchTab('today');
   } catch {
     showToast('Aktivite kaydedilemedi. Supabase kullanıyorsan workout_entries tablosunun kurulu olduğundan emin ol.');
@@ -1556,38 +1565,30 @@ async function handleDeleteActivity(entry) {
 }
 
 async function saveSteps(nextStepsRaw) {
-  const today = getTodayLocal();
-  const targetDate = getSelectedAddDateKey();
-  const isPast = targetDate < today;
+  const targetDate = getTodayLocal();
   const cleanSteps = Math.min(MAX_STEPS_CAP, Math.max(0, Math.round(Number(nextStepsRaw) || 0)));
   try {
     const prevMilestones = snapshotMilestones();
-    const workoutsForDate = getSelectedDateWorkouts();
+    const workoutsForDate = appData.todayWorkouts || [];
     const savedLog = await store.upsertDailyLog({
       is_workout: workoutsForDate.length > 0,
       workout_type: null,
       steps: cleanSteps,
       log_date: targetDate,
     });
-    if (isPast) {
-      appData.yesterdayDailyLog = savedLog;
-    } else {
-      appData.dailyLog = savedLog;
-    }
+    appData.dailyLog = savedLog;
     appData.weekDailyLogs = [
       ...(appData.weekDailyLogs || []).filter((l) => l.log_date !== targetDate),
       savedLog,
     ];
     draftSteps = cleanSteps;
     await refreshData();
-    if (!isPast) {
-      await reconcileAndRenderTargetShift();
-    }
+    await reconcileAndRenderTargetShift();
     celebrateNewMilestones(prevMilestones);
-    return { ok: true, isPast };
+    return { ok: true, isPast: false };
   } catch {
     showToast('Adım sayısı kaydedilemedi.');
-    return { ok: false, isPast };
+    return { ok: false, isPast: false };
   }
 }
 
@@ -1661,12 +1662,21 @@ async function handleAiParse() {
   els.aiParseBtn.textContent = 'Hesapla';
 
   if (!result.ok) {
+    lastAiParsedDraft = null;
     els.aiNoticeText.textContent = result.messageTr;
     els.aiNotice.classList.remove('hidden');
     return;
   }
 
   const d = result.data;
+  lastAiParsedDraft = {
+    items: Array.isArray(d.items) ? d.items : [],
+    note: typeof d.note === 'string' ? d.note : '',
+    total_calories: Number(d.total_calories) || 0,
+    total_protein_g: Number(d.total_protein_g) || 0,
+    total_fat_g: Number(d.total_fat_g) || 0,
+    total_carbs_g: Number(d.total_carbs_g) || 0,
+  };
   els.aiPreviewName.value = d.summary_name;
   els.aiPreviewKcal.value = String(d.total_calories);
   els.aiPreviewProtein.value = String(d.total_protein_g);
@@ -1684,6 +1694,417 @@ async function handleAiParse() {
 }
 
 // ==========================================================================
+// History (Geçmiş) Modal Controller + Browser Back Button (pushState/popstate)
+// ==========================================================================
+function renderCurrentHistoryList() {
+  if (!appData || !els.historyDaysList) return;
+  renderHistoryListView({
+    appData,
+    weekAvgEl: els.historyWeekAvg,
+    listEl: els.historyDaysList,
+    datePickerEl: els.historyDatePicker,
+    onSelectDate: (dateKey) => openHistoryDetail(dateKey),
+  });
+}
+
+function renderCurrentHistoryDetail() {
+  if (!appData || !historyDayData || !els.historyDetailBody) return;
+  els.historyDetailTitle.textContent = formatHistoryDayLabel(
+    historyDayData.log_date,
+    getTodayLocal()
+  );
+  renderHistoryDetailView({
+    dayData: historyDayData,
+    profile: appData.profile,
+    bodyEl: els.historyDetailBody,
+    expandedMealId: historyExpandedMealId,
+    isBusy: historyBusy,
+    callbacks: {
+      onAddWater: (amount) => runHistoryWaterAdd(amount),
+      onSubtractWater: (amount) => runHistoryWaterSubtract(amount),
+      onSetWaterTotal: (val) => runHistoryWaterSetTotal(val),
+      onSaveSteps: (val) => runHistorySaveSteps(val),
+      onSaveWeight: (val, isCycle) => runHistorySaveWeight(val, isCycle),
+      onDeleteWeight: () => runHistoryDeleteWeight(),
+      onAddWorkout: (payload) => runHistoryAddWorkout(payload),
+      onDeleteWorkout: (entry) => runHistoryDeleteWorkout(entry),
+      onToggleMeal: (mealId) => toggleHistoryExpandedMeal(mealId),
+      onScaleMeal: (meal, factor) => runHistoryScaleMeal(meal, factor),
+      onUpdateMeal: (meal, updates) => runHistoryUpdateMeal(meal, updates),
+      onDeleteMeal: (meal) => runHistoryDeleteMeal(meal),
+    },
+  });
+}
+
+function showHistoryDom(view) {
+  historyView = view;
+  els.historyModal.classList.remove('hidden');
+  document.body.style.overflow = 'hidden';
+  els.historyViewList.classList.toggle('hidden', view !== 'list');
+  els.historyViewDetail.classList.toggle('hidden', view !== 'detail');
+}
+
+function hideHistoryDom() {
+  historyModalOpen = false;
+  historyView = 'list';
+  historySelectedDate = null;
+  historyDayData = null;
+  historyExpandedMealId = null;
+  els.historyModal.classList.add('hidden');
+  document.body.style.overflow = '';
+}
+
+function openHistoryModal({ pushHistory = true } = {}) {
+  if (!appData || !els.historyModal) return;
+  historyModalOpen = true;
+  historyExpandedMealId = null;
+  historySelectedDate = null;
+  renderCurrentHistoryList();
+  showHistoryDom('list');
+  if (pushHistory && historyDepth === 0) {
+    historyDepth = 1;
+    window.history.pushState({ aquariumHistoryDepth: 1 }, '');
+  }
+  if (els.historyCloseBtn) els.historyCloseBtn.focus();
+}
+
+async function openHistoryDetail(dateKey, { pushHistory = true } = {}) {
+  if (!appData || !dateKey) return;
+  const today = getTodayLocal();
+  const safeDate = dateKey > today ? today : dateKey;
+  historyModalOpen = true;
+  historySelectedDate = safeDate;
+  historyExpandedMealId = null;
+  showHistoryDom('detail');
+  els.historyDetailTitle.textContent = formatHistoryDayLabel(safeDate, today);
+  els.historyDetailBody.textContent = '';
+  const loading = document.createElement('p');
+  loading.className = 'empty-state';
+  loading.textContent = 'Yükleniyor…';
+  els.historyDetailBody.appendChild(loading);
+
+  if (pushHistory) {
+    if (historyDepth === 0) {
+      historyDepth = 1;
+      window.history.pushState({ aquariumHistoryDepth: 1 }, '');
+      historyDepth = 2;
+      window.history.pushState({ aquariumHistoryDepth: 2, date: safeDate }, '');
+    } else if (historyDepth === 1) {
+      historyDepth = 2;
+      window.history.pushState({ aquariumHistoryDepth: 2, date: safeDate }, '');
+    } else {
+      historyDepth = 2;
+      window.history.replaceState({ aquariumHistoryDepth: 2, date: safeDate }, '');
+    }
+  }
+
+  try {
+    historyDayData = await store.loadDayData(safeDate);
+    if (historyModalOpen && historyView === 'detail' && historySelectedDate === safeDate) {
+      renderCurrentHistoryDetail();
+    }
+  } catch {
+    showToast('Gün verisi yüklenemedi.');
+    backToHistoryList({ fromUserClick: true });
+  }
+}
+
+async function openHistoryToDate(dateKey) {
+  await openHistoryDetail(dateKey, { pushHistory: true });
+}
+
+function toggleHistoryExpandedMeal(mealId) {
+  if (historyExpandedMealId === mealId) {
+    if (historyDepth === 3) {
+      historyExpandedMealId = null;
+      historyDepth = 2;
+      pendingHistoryPopSync = () => renderCurrentHistoryDetail();
+      window.history.back();
+      return;
+    }
+    historyExpandedMealId = null;
+    renderCurrentHistoryDetail();
+    return;
+  }
+
+  historyExpandedMealId = mealId;
+  if (historyDepth === 2) {
+    historyDepth = 3;
+    window.history.pushState(
+      { aquariumHistoryDepth: 3, date: historySelectedDate, mealId },
+      ''
+    );
+  } else if (historyDepth === 3) {
+    window.history.replaceState(
+      { aquariumHistoryDepth: 3, date: historySelectedDate, mealId },
+      ''
+    );
+  }
+  renderCurrentHistoryDetail();
+}
+
+function backToHistoryList({ fromUserClick = false } = {}) {
+  historyExpandedMealId = null;
+  historySelectedDate = null;
+  historyDayData = null;
+  renderCurrentHistoryList();
+  showHistoryDom('list');
+
+  if (fromUserClick && historyDepth > 1) {
+    const stepsBack = historyDepth - 1;
+    historyDepth = 1;
+    pendingHistoryPopSync = () => {};
+    window.history.go(-stepsBack);
+  }
+}
+
+function closeHistoryModal({ fromUserClick = false, afterClose = null } = {}) {
+  if (!historyModalOpen) {
+    if (typeof afterClose === 'function') afterClose();
+    return;
+  }
+  const stepsBack = historyDepth;
+  hideHistoryDom();
+  historyDepth = 0;
+
+  if (fromUserClick && stepsBack > 0) {
+    pendingHistoryPopSync = () => {
+      if (typeof afterClose === 'function') afterClose();
+    };
+    window.history.go(-stepsBack);
+  } else if (typeof afterClose === 'function') {
+    afterClose();
+  }
+}
+
+async function syncAfterHistoryMutation(dateKey, { celebrate = false } = {}) {
+  const prevMilestones = celebrate ? snapshotMilestones() : null;
+  await refreshData();
+  if (dateKey === getTodayLocal()) {
+    await reconcileAndRenderTargetShift();
+    if (celebrate && prevMilestones) {
+      await evaluateAndPersistMilestones({ celebrate: false });
+      celebrateNewMilestones(prevMilestones);
+    }
+  }
+  if (historyModalOpen && historyView === 'detail' && historySelectedDate === dateKey) {
+    historyDayData = await store.loadDayData(dateKey);
+    renderCurrentHistoryDetail();
+  }
+}
+
+async function runHistoryAction(fn, errorMsg) {
+  if (historyBusy || !historySelectedDate) return;
+  historyBusy = true;
+  renderCurrentHistoryDetail();
+  try {
+    await fn(historySelectedDate);
+  } catch {
+    showToast(errorMsg);
+  } finally {
+    historyBusy = false;
+    if (historyModalOpen && historyView === 'detail' && historyDayData) {
+      renderCurrentHistoryDetail();
+    }
+  }
+}
+
+async function runHistoryWaterAdd(amountMl) {
+  await runHistoryAction(async (dateKey) => {
+    await store.addWater(amountMl, dateKey);
+    await syncAfterHistoryMutation(dateKey, { celebrate: dateKey === getTodayLocal() });
+    showToast(`+${formatNumberTR(amountMl)} ml su eklendi.`);
+  }, 'Su kaydı eklenemedi.');
+}
+
+async function runHistoryWaterSubtract(amountMl) {
+  await runHistoryAction(async (dateKey) => {
+    const { removedMl } = await store.subtractWaterForDate(dateKey, amountMl);
+    await syncAfterHistoryMutation(dateKey);
+    if (removedMl > 0) {
+      showToast(`-${formatNumberTR(removedMl)} ml su azaltıldı.`);
+    }
+  }, 'Su kaydı güncellenemedi.');
+}
+
+async function runHistoryWaterSetTotal(rawValue) {
+  const parsed = Number(String(rawValue).replace(',', '.'));
+  if (!Number.isFinite(parsed) || parsed < 0 || parsed > 15000) {
+    showToast('Lütfen 0–15.000 ml aralığında bir değer gir.');
+    return;
+  }
+  const cleanMl = Math.round(parsed);
+  await runHistoryAction(async (dateKey) => {
+    await store.setWaterTotalForDate(dateKey, cleanMl);
+    await syncAfterHistoryMutation(dateKey, { celebrate: dateKey === getTodayLocal() });
+    showToast(`Su toplamı ${formatNumberTR(cleanMl)} ml olarak güncellendi.`);
+  }, 'Su toplamı kaydedilemedi.');
+}
+
+async function runHistorySaveSteps(rawValue) {
+  const parsed = Number(rawValue);
+  const cleanSteps = Math.min(
+    MAX_STEPS_CAP,
+    Math.max(0, Math.round(Number.isFinite(parsed) ? parsed : 0))
+  );
+  await runHistoryAction(async (dateKey) => {
+    const workoutsCount = (historyDayData?.workouts || []).length;
+    await store.upsertDailyLog({
+      is_workout: workoutsCount > 0,
+      workout_type: null,
+      steps: cleanSteps,
+      log_date: dateKey,
+    });
+    await syncAfterHistoryMutation(dateKey, { celebrate: dateKey === getTodayLocal() });
+    showToast(`Adım sayısı (${formatNumberTR(cleanSteps)}) kaydedildi.`);
+  }, 'Adım sayısı kaydedilemedi.');
+}
+
+async function runHistorySaveWeight(rawValue, isCycleBloat) {
+  const val = Number(String(rawValue).replace(',', '.'));
+  if (!Number.isFinite(val) || val < 25 || val > 300) {
+    showToast('Lütfen 25–300 kg aralığında bir değer gir.');
+    return;
+  }
+  await runHistoryAction(async (dateKey) => {
+    await store.upsertWeight(val, {
+      log_date: dateKey,
+      is_cycle_bloat: Boolean(isCycleBloat),
+    });
+    await syncAfterHistoryMutation(dateKey);
+    showToast('Kilo kaydı güncellendi.');
+  }, 'Kilo kaydedilemedi.');
+}
+
+async function runHistoryDeleteWeight() {
+  await runHistoryAction(async (dateKey) => {
+    await store.deleteWeight(dateKey);
+    await syncAfterHistoryMutation(dateKey);
+    showToast('Kilo kaydı silindi.');
+  }, 'Kilo kaydı silinemedi.');
+}
+
+async function runHistoryAddWorkout({ name, calories_burned, duration_min }) {
+  const cleanName = String(name || '').trim();
+  const kcal = Number(calories_burned);
+  const duration = duration_min ? Number(duration_min) : null;
+  if (!cleanName) {
+    showToast('Lütfen bir aktivite adı yaz.');
+    return;
+  }
+  if (!Number.isFinite(kcal) || kcal <= 0) {
+    showToast('Lütfen geçerli bir kalori değeri gir.');
+    return;
+  }
+  await runHistoryAction(async (dateKey) => {
+    await store.addWorkoutEntry({
+      name: cleanName,
+      calories_burned: kcal,
+      duration_min: duration,
+      log_date: dateKey,
+    });
+    const currentSteps = historyDayData?.dailyLog?.steps || 0;
+    await store.upsertDailyLog({
+      is_workout: true,
+      workout_type: null,
+      steps: currentSteps,
+      log_date: dateKey,
+    });
+    await syncAfterHistoryMutation(dateKey);
+    showToast(`${cleanName} (+${formatNumberTR(kcal)} kcal) eklendi.`);
+  }, 'Aktivite eklenemedi.');
+}
+
+async function runHistoryDeleteWorkout(entry) {
+  await runHistoryAction(async (dateKey) => {
+    await store.deleteWorkoutEntry(entry.id);
+    const remainingCount = Math.max(0, (historyDayData?.workouts || []).length - 1);
+    const currentSteps = historyDayData?.dailyLog?.steps || 0;
+    await store.upsertDailyLog({
+      is_workout: remainingCount > 0,
+      workout_type: null,
+      steps: currentSteps,
+      log_date: dateKey,
+    });
+    await syncAfterHistoryMutation(dateKey);
+    showToast('Aktivite silindi.');
+  }, 'Aktivite silinemedi.');
+}
+
+async function runHistoryScaleMeal(meal, factor) {
+  await runHistoryAction(async (dateKey) => {
+    const scaled = scaleMealFields(meal, factor);
+    await store.updateMeal(meal.id, scaled);
+    await syncAfterHistoryMutation(dateKey);
+    const label = `×${String(factor).replace('.', ',')}`;
+    showToast(`Porsiyon ${label} olarak güncellendi (${formatNumberTR(scaled.calories)} kcal).`);
+  }, 'Porsiyon güncellenemedi.');
+}
+
+async function runHistoryUpdateMeal(meal, updates) {
+  const kcal = Number(updates.calories);
+  if (!Number.isFinite(kcal) || kcal < 0) {
+    showToast('Lütfen geçerli bir kalori değeri gir.');
+    return;
+  }
+  await runHistoryAction(async (dateKey) => {
+    await store.updateMeal(meal.id, {
+      name: updates.name,
+      calories: kcal,
+      protein_g: updates.protein_g,
+      fat_g: updates.fat_g,
+      carbs_g: updates.carbs_g,
+    });
+    await syncAfterHistoryMutation(dateKey);
+    showToast('Öğün güncellendi.');
+  }, 'Öğün güncellenemedi.');
+}
+
+async function runHistoryDeleteMeal(meal) {
+  const snapshot = {
+    log_date: meal.log_date,
+    name: meal.name,
+    calories: meal.calories,
+    protein_g: meal.protein_g,
+    fat_g: meal.fat_g,
+    carbs_g: meal.carbs_g,
+    source: meal.source,
+    items: Array.isArray(meal.items) ? meal.items : [],
+    note: typeof meal.note === 'string' ? meal.note : '',
+    created_at: meal.created_at || null,
+  };
+  await runHistoryAction(async (dateKey) => {
+    await store.deleteMeal(meal.id);
+    if (historyExpandedMealId === meal.id) {
+      if (historyDepth === 3) {
+        historyDepth = 2;
+        pendingHistoryPopSync = () => {};
+        window.history.back();
+      }
+      historyExpandedMealId = null;
+    }
+    await syncAfterHistoryMutation(dateKey);
+    showToast('Öğün silindi.', 4200, {
+      label: 'Geri Al',
+      onClick: async () => {
+        try {
+          const { consumedKcal, dailyTarget } = getTodayTotals();
+          await store.addMeal(snapshot, {
+            currentAquariumState: appData.aquariumState,
+            currentTodayCalories: consumedKcal,
+            dailyTarget,
+          });
+          await syncAfterHistoryMutation(snapshot.log_date);
+          showToast('Öğün geri yüklendi.');
+        } catch {
+          showToast('Öğün geri yüklenemedi.');
+        }
+      },
+    });
+  }, 'Öğün silinemedi.');
+}
+
+// ==========================================================================
 // Event Binding
 // ==========================================================================
 function bindEvents() {
@@ -1696,9 +2117,105 @@ function bindEvents() {
     renderMacroDrawer();
   });
 
-  els.addDateTodayBtn.addEventListener('click', () => setAddDateMode('today'));
-  els.addDateYesterdayBtn.addEventListener('click', () => setAddDateMode('yesterday'));
+  els.historyAddBackBtn.addEventListener('click', () => {
+    const returnDate = historyTargetAddDate;
+    clearHistoryAddTarget();
+    if (returnDate) {
+      switchTab('today');
+      openHistoryToDate(returnDate);
+    }
+  });
   els.copyYesterdayBtn.addEventListener('click', handleCopyYesterdayMeals);
+
+  // History (Geçmiş) Modal Triggers
+  if (els.openHistoryBtn) {
+    els.openHistoryBtn.addEventListener('click', () => openHistoryModal());
+  }
+  if (els.weeklyBalanceNote) {
+    els.weeklyBalanceNote.addEventListener('click', () => openHistoryModal());
+  }
+  if (els.historyCloseBtn) {
+    els.historyCloseBtn.addEventListener('click', () => closeHistoryModal({ fromUserClick: true }));
+  }
+  if (els.historyDetailCloseBtn) {
+    els.historyDetailCloseBtn.addEventListener('click', () => closeHistoryModal({ fromUserClick: true }));
+  }
+  if (els.historyBackBtn) {
+    els.historyBackBtn.addEventListener('click', () => backToHistoryList({ fromUserClick: true }));
+  }
+  if (els.historyModal) {
+    els.historyModal.addEventListener('click', (e) => {
+      if (e.target === els.historyModal) closeHistoryModal({ fromUserClick: true });
+    });
+  }
+  if (els.historyDatePicker) {
+    els.historyDatePicker.addEventListener('change', (e) => {
+      const picked = e.target.value;
+      if (!picked) return;
+      e.target.value = '';
+      openHistoryDetail(picked, { pushHistory: true });
+    });
+  }
+  if (els.historyAddMealBtn) {
+    els.historyAddMealBtn.addEventListener('click', () => {
+      const targetDate = historySelectedDate || getTodayLocal();
+      closeHistoryModal({
+        fromUserClick: true,
+        afterClose: () => {
+          historyTargetAddDate = targetDate;
+          setAddSubTab('meal');
+          switchTab('add', { preserveHistoryAddTarget: true });
+        },
+      });
+    });
+  }
+
+  window.addEventListener('popstate', (e) => {
+    if (pendingHistoryPopSync) {
+      const fn = pendingHistoryPopSync;
+      pendingHistoryPopSync = null;
+      fn();
+      return;
+    }
+    const nextDepth = Number(e.state?.aquariumHistoryDepth || 0);
+    if (nextDepth === 0) {
+      if (historyModalOpen) {
+        hideHistoryDom();
+        historyDepth = 0;
+      }
+      return;
+    }
+    if (nextDepth === 1) {
+      historyDepth = 1;
+      historyExpandedMealId = null;
+      historySelectedDate = null;
+      historyDayData = null;
+      historyModalOpen = true;
+      renderCurrentHistoryList();
+      showHistoryDom('list');
+      return;
+    }
+    if (nextDepth === 2) {
+      historyDepth = 2;
+      historyExpandedMealId = null;
+      const dateKey = e.state?.date || historySelectedDate || getTodayLocal();
+      if (historyDayData && historyDayData.log_date === dateKey) {
+        historyModalOpen = true;
+        showHistoryDom('detail');
+        renderCurrentHistoryDetail();
+      } else {
+        openHistoryDetail(dateKey, { pushHistory: false });
+      }
+      return;
+    }
+    if (nextDepth === 3) {
+      historyDepth = 3;
+      historyExpandedMealId = e.state?.mealId || null;
+      historyModalOpen = true;
+      showHistoryDom('detail');
+      renderCurrentHistoryDetail();
+    }
+  });
 
   els.addSegBtns.forEach((btn) => {
     btn.addEventListener('click', () => setAddSubTab(btn.dataset.addSubtab));
@@ -1736,6 +2253,8 @@ function bindEvents() {
     if (e.key === 'Escape') {
       if (isFullscreenAquarium) {
         closeFullscreenAquarium();
+      } else if (historyModalOpen) {
+        closeHistoryModal({ fromUserClick: true });
       } else {
         closeCollectionModal();
       }
@@ -1821,9 +2340,9 @@ function bindEvents() {
       MAX_STEPS_CAP,
       Math.max(0, Math.round(Number.isFinite(raw) ? raw : draftSteps))
     );
-    const { ok, isPast } = await saveSteps(finalSteps);
+    const { ok } = await saveSteps(finalSteps);
     if (ok) {
-      showToast(isPast ? 'Adım sayın dün için kaydedildi.' : 'Adım sayın kaydedildi.');
+      showToast('Adım sayın kaydedildi.');
       switchTab('today');
     }
   });
@@ -1855,6 +2374,7 @@ function bindEvents() {
   // AI Parse & Preview Confirm
   els.aiParseBtn.addEventListener('click', handleAiParse);
   els.aiCancelBtn.addEventListener('click', () => {
+    lastAiParsedDraft = null;
     els.aiPreviewForm.classList.add('hidden');
   });
   els.aiPreviewForm.addEventListener('submit', async (e) => {
@@ -1864,6 +2384,20 @@ function bindEvents() {
       showToast('Lütfen geçerli bir kalori değeri gir.');
       return;
     }
+    let itemsToSave = [];
+    let noteToSave = '';
+    if (lastAiParsedDraft) {
+      noteToSave = lastAiParsedDraft.note || '';
+      const origKcal = Number(lastAiParsedDraft.total_calories) || 0;
+      if (origKcal > 0 && Math.abs(kcal - origKcal) > 2) {
+        itemsToSave = scaleMealFields(
+          { items: lastAiParsedDraft.items },
+          kcal / origKcal
+        ).items;
+      } else {
+        itemsToSave = lastAiParsedDraft.items || [];
+      }
+    }
     const ok = await handleMealAdded(
       {
         name: els.aiPreviewName.value,
@@ -1871,10 +2405,13 @@ function bindEvents() {
         protein_g: els.aiPreviewProtein.value,
         fat_g: els.aiPreviewFat.value,
         carbs_g: els.aiPreviewCarbs.value,
+        items: itemsToSave,
+        note: noteToSave,
       },
       'ai'
     );
     if (ok) {
+      lastAiParsedDraft = null;
       els.aiPreviewForm.classList.add('hidden');
       els.aiMealInput.value = '';
     }
@@ -1903,7 +2440,7 @@ function bindEvents() {
     }
   });
 
-  // Weight Form (respects Bugün/Dün target date + optional Ödem / Regl flag)
+  // Weight Form (always TODAY + optional Ödem / Regl flag)
   els.weightForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     const val = Number(String(els.weightInput.value).replace(',', '.'));
@@ -1911,14 +2448,12 @@ function bindEvents() {
       showToast('Lütfen 25–300 kg aralığında bir değer gir.');
       return;
     }
-    const today = getTodayLocal();
-    const targetDate = getSelectedAddDateKey();
-    const isPast = targetDate < today;
+    const targetDate = getTodayLocal();
     const isCycleBloat = Boolean(els.weightCycleToggle.checked);
     try {
       await store.upsertWeight(val, { log_date: targetDate, is_cycle_bloat: isCycleBloat });
       await refreshData();
-      showToast(isPast ? 'Kilon dün için kaydedildi.' : 'Bugünkü kilon kaydedildi.');
+      showToast('Bugünkü kilon kaydedildi.');
       switchTab('progress');
     } catch {
       showToast('Kilo kaydedilirken bir sorun oluştu.');
@@ -2026,7 +2561,7 @@ function bindEvents() {
     store.clearDemoData();
     simulatedDaysGap = null;
     simulatedPreviewAquarium = null;
-    selectedAddDateMode = 'today';
+    historyTargetAddDate = null;
     if (copyCooldownTimer) {
       window.clearTimeout(copyCooldownTimer);
       copyCooldownTimer = null;
@@ -2041,7 +2576,7 @@ function bindEvents() {
     store.applySampleDemoData();
     simulatedDaysGap = null;
     simulatedPreviewAquarium = null;
-    selectedAddDateMode = 'today';
+    historyTargetAddDate = null;
     if (copyCooldownTimer) {
       window.clearTimeout(copyCooldownTimer);
       copyCooldownTimer = null;

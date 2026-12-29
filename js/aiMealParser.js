@@ -49,16 +49,30 @@ export async function parseMealWithAI(text) {
       };
     }
 
+    const sanitizedItems = Array.isArray(data.items)
+      ? data.items.slice(0, 20).map((entry) => {
+          const obj = entry && typeof entry === 'object' ? entry : {};
+          return {
+            name: String(obj.name || 'Öğe').slice(0, 60),
+            portion: String(obj.portion || '').slice(0, 60),
+            calories: Math.max(0, Math.round(Number(obj.calories) || 0)),
+            protein_g: Math.max(0, Math.round((Number(obj.protein_g) || 0) * 10) / 10),
+            fat_g: Math.max(0, Math.round((Number(obj.fat_g) || 0) * 10) / 10),
+            carbs_g: Math.max(0, Math.round((Number(obj.carbs_g) || 0) * 10) / 10),
+          };
+        })
+      : [];
+
     return {
       ok: true,
       data: {
         summary_name: String(data.summary_name || cleanText).slice(0, 80),
-        items: Array.isArray(data.items) ? data.items : [],
+        items: sanitizedItems,
         total_calories: Math.max(0, Math.round(Number(data.total_calories) || 0)),
         total_protein_g: Math.max(0, Math.round((Number(data.total_protein_g) || 0) * 10) / 10),
         total_fat_g: Math.max(0, Math.round((Number(data.total_fat_g) || 0) * 10) / 10),
         total_carbs_g: Math.max(0, Math.round((Number(data.total_carbs_g) || 0) * 10) / 10),
-        note: typeof data.note === 'string' ? data.note : '',
+        note: typeof data.note === 'string' ? data.note.slice(0, 240) : '',
       },
     };
   } catch {

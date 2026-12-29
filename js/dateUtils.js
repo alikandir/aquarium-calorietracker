@@ -44,6 +44,16 @@ const TR_WEEKDAYS = [
   'Cumartesi',
 ];
 
+const TR_SHORT_WEEKDAYS = [
+  'Paz',
+  'Pzt',
+  'Sal',
+  'Çar',
+  'Per',
+  'Cum',
+  'Cmt',
+];
+
 function pad2(value) {
   return String(value).padStart(2, '0');
 }
@@ -140,6 +150,18 @@ export function formatTurkishDate(dateKey) {
 export function formatShortTurkishDate(dateKey) {
   const dt = parseLocalDateKey(dateKey);
   return `${dt.getDate()} ${TR_SHORT_MONTHS[dt.getMonth()]}`;
+}
+
+/**
+ * Format YYYY-MM-DD as "Bugün 29 Ara", "Dün 28 Ara", or "Paz 27 Ara".
+ */
+export function formatHistoryDayLabel(dateKey, todayKey = getTodayLocal()) {
+  const shortDate = formatShortTurkishDate(dateKey);
+  const diff = diffCalendarDays(todayKey, dateKey);
+  if (diff === 0) return `Bugün ${shortDate}`;
+  if (diff === -1) return `Dün ${shortDate}`;
+  const dt = parseLocalDateKey(dateKey);
+  return `${TR_SHORT_WEEKDAYS[dt.getDay()]} ${shortDate}`;
 }
 
 /**

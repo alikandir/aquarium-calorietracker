@@ -265,7 +265,22 @@
               </div>
 
               <div class="calorie-stats">
-                <h2 class="card-title">Günlük Denge</h2>
+                <div class="summary-title-row">
+                  <h2 class="card-title">Günlük Denge</h2>
+                  <button
+                    id="open-history-btn"
+                    type="button"
+                    class="collection-pill-btn history-pill-btn tabular"
+                    aria-haspopup="dialog"
+                    aria-controls="history-modal"
+                  >
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <rect x="3" y="4" width="18" height="18" rx="3" />
+                      <path d="M16 2v4M8 2v4M3 10h18" />
+                    </svg>
+                    <span>Geçmiş</span>
+                  </button>
+                </div>
                 <p class="calorie-ratio tabular">
                   <strong id="calorie-consumed">0</strong>
                   <span>/ <span id="calorie-target">1500</span> kcal</span>
@@ -273,7 +288,13 @@
                 <p id="calorie-helper" class="calorie-helper">
                   Bugün için sakin ve dengeli bir alanın var.
                 </p>
-                <p id="weekly-balance-note" class="weekly-balance-note tabular"></p>
+                <button
+                  id="weekly-balance-note"
+                  type="button"
+                  class="weekly-balance-note weekly-balance-btn tabular"
+                  aria-haspopup="dialog"
+                  aria-controls="history-modal"
+                ></button>
               </div>
             </div>
 
@@ -414,33 +435,13 @@
 
         <!-- TAB 2: EKLE (Keyboard-Safe Segmented Entry Forms) -->
         <section id="tab-add" class="tab-panel hidden" aria-labelledby="nav-add">
-          <!-- Bugün / Dün Target Date Selector -->
-          <div class="add-date-bar" role="group" aria-label="Kayıt tarihi">
-            <button
-              id="add-date-today-btn"
-              type="button"
-              class="add-date-btn is-active"
-              data-add-date="today"
-              aria-pressed="true"
-            >
-              <span>Bugün</span>
-              <span id="add-date-today-label" class="add-date-sub tabular"></span>
-            </button>
-            <button
-              id="add-date-yesterday-btn"
-              type="button"
-              class="add-date-btn"
-              data-add-date="yesterday"
-              aria-pressed="false"
-            >
-              <span>Dün</span>
-              <span id="add-date-yesterday-label" class="add-date-sub tabular"></span>
+          <!-- Contextual notice shown ONLY when redirected from Geçmiş for a past date -->
+          <div id="history-add-context" class="history-add-context hidden" role="status">
+            <span id="history-add-context-text">Geçmiş gün için öğün ekleniyor</span>
+            <button id="history-add-back-btn" type="button" class="inline-link-btn">
+              Vazgeç
             </button>
           </div>
-
-          <p id="add-yesterday-banner" class="yesterday-banner hidden" role="status">
-            Dünkü kaydı düzenliyorsun
-          </p>
 
           <div class="add-segmented" role="tablist" aria-label="Kayıt türü">
             <button type="button" class="add-seg-btn is-active" data-add-subtab="meal" role="tab" aria-selected="true">
@@ -1087,6 +1088,93 @@
       </button>
 
       
+    </div>
+
+    <!-- History (Geçmiş) 7-Day List & Selected Day Detail Modal -->
+    <div
+      id="history-modal"
+      class="modal-backdrop hidden"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="history-modal-title"
+    >
+      <div class="modal-sheet history-modal-sheet">
+        <!-- View 1: 7-Day Summary List -->
+        <div id="history-view-list" class="history-view">
+          <div class="modal-header">
+            <h2 id="history-modal-title" class="modal-title">Geçmiş</h2>
+            <button
+              id="history-close-btn"
+              type="button"
+              class="icon-btn modal-close-btn"
+              aria-label="Kapat"
+            >
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                <path d="M18 6 6 18M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
+
+          <div class="modal-body history-modal-body">
+            <p id="history-week-avg" class="history-week-avg tabular">
+              Son 7 gün ortalaması hesaplanıyor…
+            </p>
+            <div id="history-days-list" class="history-days-list" role="list" aria-label="Son 7 gün"></div>
+
+            <div class="history-picker-wrap">
+              <label for="history-date-picker" class="history-picker-btn">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="3" y="4" width="18" height="18" rx="3" />
+                  <path d="M16 2v4M8 2v4M3 10h18" />
+                </svg>
+                <span>Başka tarih seç…</span>
+                <input
+                  id="history-date-picker"
+                  type="date"
+                  class="history-date-input"
+                  aria-label="Başka tarih seç"
+                />
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <!-- View 2: Selected Day Detail & Full Edit -->
+        <div id="history-view-detail" class="history-view hidden">
+          <div class="modal-header history-detail-header">
+            <button
+              id="history-back-btn"
+              type="button"
+              class="history-back-btn"
+              aria-label="7 günlük listeye dön"
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m15 18-6-6 6-6" />
+              </svg>
+              <span>7 Gün</span>
+            </button>
+            <h2 id="history-detail-title" class="history-detail-title">Gün Detayı</h2>
+            <button
+              id="history-detail-close-btn"
+              type="button"
+              class="icon-btn modal-close-btn"
+              aria-label="Kapat"
+            >
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                <path d="M18 6 6 18M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
+
+          <div id="history-detail-body" class="modal-body history-modal-body"></div>
+
+          <div class="history-detail-footer">
+            <button id="history-add-meal-btn" type="button" class="btn btn--primary btn--full">
+              + Bu güne öğün ekle
+            </button>
+          </div>
+        </div>
+      </div>
     </div>
 
     <!-- Calm Toast Feedback -->

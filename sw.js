@@ -5,12 +5,13 @@
  * are strictly NEVER cached.
  */
 
-const CACHE_NAME = 'aquarium-tracker-shell-v2';
+const CACHE_NAME = 'aquarium-tracker-shell-v3';
 
 const SHELL_ASSETS = [
   './',
   './index.html',
   './styles.css',
+  './js/historyPanel.js',
   './manifest.json',
   './assets/icons/icon.svg',
   './assets/icons/icon-192.png',
