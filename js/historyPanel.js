@@ -223,30 +223,299 @@ export function renderHistoryListView({ appData, weekAvgEl, listEl, datePickerEl
 
 const MANUAL_EDIT_NOTE = 'Toplam elle güncellendi';
 
+function round1(val) {
+  return Math.max(0, Math.round((Number(val) || 0) * 10) / 10);
+}
+
+function cloneItems(items) {
+  if (!Array.isArray(items)) return [];
+  return items.map((it) => ({
+    name: String(it?.name || '').slice(0, 60),
+    portion: String(it?.portion || '').slice(0, 60),
+    calories: Math.max(0, Math.round(Number(it?.calories) || 0)),
+    protein_g: round1(it?.protein_g),
+    fat_g: round1(it?.fat_g),
+    carbs_g: round1(it?.carbs_g),
+  }));
+}
+
+export function sumMealItems(items = []) {
+  return (Array.isArray(items) ? items : []).reduce(
+    (acc, it) => ({
+      calories: acc.calories + Math.max(0, Math.round(Number(it?.calories) || 0)),
+      protein_g: round1(acc.protein_g + Math.max(0, Number(it?.protein_g) || 0)),
+      fat_g: round1(acc.fat_g + Math.max(0, Number(it?.fat_g) || 0)),
+      carbs_g: round1(acc.carbs_g + Math.max(0, Number(it?.carbs_g) || 0)),
+    }),
+    { calories: 0, protein_g: 0, fat_g: 0, carbs_g: 0 }
+  );
+}
+
 /**
  * Append "Toplam elle güncellendi" note only when a meal with item breakdown
- * has its totals manually edited so items and totals never contradict silently.
+ * has saved totals that actually diverge from its item sums.
  */
 export function buildNoteAfterManualEdit(meal, updates) {
   const existingNote = typeof meal?.note === 'string' ? meal.note.trim() : '';
-  const hasItems = Array.isArray(meal?.items) && meal.items.length > 0;
-  if (!hasItems) {
+  const itemsToCheck = Array.isArray(updates.items)
+    ? updates.items
+    : (Array.isArray(meal?.items) ? meal.items : []);
+  if (itemsToCheck.length === 0) {
     return existingNote.length > 0 ? existingNote : null;
   }
 
-  const changed =
-    Math.round(Number(updates.calories) || 0) !== Math.round(Number(meal.calories) || 0) ||
-    Math.round((Number(updates.protein_g) || 0) * 10) !== Math.round((Number(meal.protein_g) || 0) * 10) ||
-    Math.round((Number(updates.fat_g) || 0) * 10) !== Math.round((Number(meal.fat_g) || 0) * 10) ||
-    Math.round((Number(updates.carbs_g) || 0) * 10) !== Math.round((Number(meal.carbs_g) || 0) * 10);
+  const sums = sumMealItems(itemsToCheck);
+  const divergesFromItems =
+    Math.abs(Math.round(Number(updates.calories) || 0) - sums.calories) > 2 ||
+    Math.abs(round1(updates.protein_g) - sums.protein_g) > 0.5 ||
+    Math.abs(round1(updates.fat_g) - sums.fat_g) > 0.5 ||
+    Math.abs(round1(updates.carbs_g) - sums.carbs_g) > 0.5;
 
-  if (!changed) {
+  if (!divergesFromItems) {
     return existingNote.length > 0 ? existingNote : null;
   }
   if (existingNote.includes(MANUAL_EDIT_NOTE)) {
     return existingNote;
   }
   return existingNote ? `${existingNote} · ${MANUAL_EDIT_NOTE}`.slice(0, 240) : MANUAL_EDIT_NOTE;
+}
+
+/**
+ * Shared editable items list component used by:
+ * - Registered meal accordions (Bugün & Geçmiş)
+ * - Ekle -> AI preview drawer
+ * Keeps all changes in local draft state until the parent saves/confirms.
+ */
+export function createEditableItemsEditor({
+  items = [],
+  isBusy = false,
+  emptyText = 'Besin kırılımı yok.',
+  onChange = () => {},
+}) {
+  let draftItems = cloneItems(items);
+  let editingIdx = null;
+  const wrap = makeEl('div', 'editable-items-wrap');
+
+  function formatItemSummary(it) {
+    const label = it.portion ? `${it.name || 'Yeni kalem'} · ${it.portion}` : (it.name || 'Yeni kalem');
+    const meta = [];
+    if (Number(it.protein_g) > 0) meta.push(`${it.protein_g} g P`);
+    if (Number(it.fat_g) > 0) meta.push(`${it.fat_g} g Y`);
+    if (Number(it.carbs_g) > 0) meta.push(`${it.carbs_g} g K`);
+    return { label, kcal: `${formatNumberTR(it.calories)} kcal`, metaText: meta.join(' · ') };
+  }
+
+  function render({ focusNewName = false } = {}) {
+    wrap.textContent = '';
+
+    if (draftItems.length === 0) {
+      const hint = makeEl('p', 'empty-state', emptyText);
+      hint.style.fontSize = '0.78rem';
+      hint.style.margin = '0';
+      wrap.appendChild(hint);
+    } else {
+      const ul = makeEl('ul', 'history-items-list');
+      draftItems.forEach((it, idx) => {
+        const li = makeEl('li', 'history-item-row');
+        const head = makeEl('div', 'editable-item-head');
+
+        const summaryBtn = makeEl('button', 'editable-item-summary');
+        summaryBtn.type = 'button';
+        summaryBtn.disabled = isBusy;
+        summaryBtn.setAttribute('aria-expanded', String(editingIdx === idx));
+
+        const top = makeEl('div', 'history-item-top');
+        const titleSpan = makeEl('span', null, '');
+        const kcalStrong = makeEl('strong', 'tabular', '');
+        top.appendChild(titleSpan);
+        top.appendChild(kcalStrong);
+        const metaSpan = makeEl('span', 'history-item-meta', '');
+        summaryBtn.appendChild(top);
+        summaryBtn.appendChild(metaSpan);
+
+        const refreshRowSummary = () => {
+          const s = formatItemSummary(draftItems[idx]);
+          titleSpan.textContent = s.label;
+          kcalStrong.textContent = s.kcal;
+          metaSpan.textContent = s.metaText;
+          metaSpan.classList.toggle('hidden', !s.metaText);
+        };
+        refreshRowSummary();
+
+        summaryBtn.addEventListener('click', () => {
+          editingIdx = editingIdx === idx ? null : idx;
+          render();
+        });
+
+        const removeBtn = makeEl('button', 'editable-item-remove', '×');
+        removeBtn.type = 'button';
+        removeBtn.disabled = isBusy;
+        removeBtn.setAttribute('aria-label', `${it.name || 'Kalem'} kalemini çıkar`);
+        removeBtn.addEventListener('click', () => {
+          draftItems.splice(idx, 1);
+          if (editingIdx === idx) {
+            editingIdx = null;
+          } else if (editingIdx !== null && editingIdx > idx) {
+            editingIdx -= 1;
+          }
+          render();
+          onChange(cloneItems(draftItems), { recalcTotals: true });
+        });
+
+        head.appendChild(summaryBtn);
+        head.appendChild(removeBtn);
+        li.appendChild(head);
+
+        if (editingIdx === idx) {
+          const ed = makeEl('div', 'editable-item-editor');
+
+          const makeField = (labelText, type, value, opts = {}) => {
+            const label = makeEl('label', 'field');
+            label.appendChild(makeEl('span', 'field-label', labelText));
+            const inp = document.createElement('input');
+            inp.type = type;
+            if (opts.maxLength) inp.maxLength = opts.maxLength;
+            if (opts.placeholder) inp.placeholder = opts.placeholder;
+            if (opts.inputMode) inp.inputMode = opts.inputMode;
+            if (opts.min !== undefined) inp.min = String(opts.min);
+            if (opts.step !== undefined) inp.step = String(opts.step);
+            inp.value = String(value ?? '');
+            inp.disabled = isBusy;
+            label.appendChild(inp);
+            return { label, inp };
+          };
+
+          const nameF = makeField('Besin adı', 'text', it.name, { maxLength: 60, placeholder: 'Örn: Zeytinyağı' });
+          const portionF = makeField('Porsiyon / gram', 'text', it.portion, { maxLength: 60, placeholder: 'Örn: 1 yemek kaşığı (~10 g)' });
+          const topGrid = makeEl('div', 'grid-2');
+          topGrid.appendChild(nameF.label);
+          topGrid.appendChild(portionF.label);
+          ed.appendChild(topGrid);
+
+          const kcalF = makeField('Kalori', 'number', it.calories, { inputMode: 'decimal', min: 0, step: 1 });
+          const protF = makeField('Protein (g)', 'number', it.protein_g, { inputMode: 'decimal', min: 0, step: 0.1 });
+          const fatF = makeField('Yağ (g)', 'number', it.fat_g, { inputMode: 'decimal', min: 0, step: 0.1 });
+          const carbF = makeField('Karb (g)', 'number', it.carbs_g, { inputMode: 'decimal', min: 0, step: 0.1 });
+          const numGrid = makeEl('div', 'grid-2');
+          numGrid.appendChild(kcalF.label);
+          numGrid.appendChild(protF.label);
+          numGrid.appendChild(fatF.label);
+          numGrid.appendChild(carbF.label);
+          ed.appendChild(numGrid);
+
+          const emitItemUpdate = (recalcTotals) => {
+            refreshRowSummary();
+            onChange(cloneItems(draftItems), { recalcTotals });
+          };
+
+          nameF.inp.addEventListener('input', () => {
+            draftItems[idx].name = nameF.inp.value.slice(0, 60);
+            removeBtn.setAttribute('aria-label', `${draftItems[idx].name || 'Kalem'} kalemini çıkar`);
+            emitItemUpdate(false);
+          });
+          portionF.inp.addEventListener('input', () => {
+            draftItems[idx].portion = portionF.inp.value.slice(0, 60);
+            emitItemUpdate(false);
+          });
+          kcalF.inp.addEventListener('input', () => {
+            draftItems[idx].calories = Math.max(0, Math.round(Number(kcalF.inp.value) || 0));
+            emitItemUpdate(true);
+          });
+          protF.inp.addEventListener('input', () => {
+            draftItems[idx].protein_g = round1(protF.inp.value);
+            emitItemUpdate(true);
+          });
+          fatF.inp.addEventListener('input', () => {
+            draftItems[idx].fat_g = round1(fatF.inp.value);
+            emitItemUpdate(true);
+          });
+          carbF.inp.addEventListener('input', () => {
+            draftItems[idx].carbs_g = round1(carbF.inp.value);
+            emitItemUpdate(true);
+          });
+
+          const edActions = makeEl('div', 'editable-item-editor-actions');
+          const scales = makeEl('div', 'editable-item-scales');
+          [0.5, 1.5, 2].forEach((factor) => {
+            const btn = makeEl('button', 'history-scale-btn', `×${String(factor).replace('.', ',')}`);
+            btn.type = 'button';
+            btn.disabled = isBusy;
+            btn.addEventListener('click', () => {
+              const cur = draftItems[idx];
+              cur.calories = Math.max(0, Math.round(cur.calories * factor));
+              cur.protein_g = round1(cur.protein_g * factor);
+              cur.fat_g = round1(cur.fat_g * factor);
+              cur.carbs_g = round1(cur.carbs_g * factor);
+              kcalF.inp.value = String(cur.calories);
+              protF.inp.value = String(cur.protein_g);
+              fatF.inp.value = String(cur.fat_g);
+              carbF.inp.value = String(cur.carbs_g);
+              emitItemUpdate(true);
+            });
+            scales.appendChild(btn);
+          });
+
+          const doneBtn = makeEl('button', 'editable-item-done-btn', 'Tamam');
+          doneBtn.type = 'button';
+          doneBtn.addEventListener('click', () => {
+            editingIdx = null;
+            render();
+          });
+
+          edActions.appendChild(scales);
+          edActions.appendChild(doneBtn);
+          ed.appendChild(edActions);
+          li.appendChild(ed);
+
+          if (focusNewName && idx === draftItems.length - 1) {
+            requestAnimationFrame(() => nameF.inp.focus());
+          }
+        }
+
+        ul.appendChild(li);
+      });
+      wrap.appendChild(ul);
+    }
+
+    const addBtn = makeEl('button', 'editable-item-add-btn', '+ Kalem ekle');
+    addBtn.type = 'button';
+    addBtn.disabled = isBusy;
+    addBtn.addEventListener('click', () => {
+      draftItems.push({
+        name: '',
+        portion: '',
+        calories: 0,
+        protein_g: 0,
+        fat_g: 0,
+        carbs_g: 0,
+      });
+      editingIdx = draftItems.length - 1;
+      render({ focusNewName: true });
+      onChange(cloneItems(draftItems), { recalcTotals: false });
+    });
+    wrap.appendChild(addBtn);
+  }
+
+  render();
+
+  return {
+    element: wrap,
+    getItems: () =>
+      cloneItems(draftItems).filter(
+        (it) =>
+          it.name.trim().length > 0 ||
+          it.portion.trim().length > 0 ||
+          it.calories > 0 ||
+          it.protein_g > 0 ||
+          it.fat_g > 0 ||
+          it.carbs_g > 0
+      ),
+    setItems: (nextItems) => {
+      draftItems = cloneItems(nextItems);
+      editingIdx = null;
+      render();
+    },
+  };
 }
 
 /**
@@ -277,7 +546,7 @@ export function createExpandableMealCard({
   if (Number(meal.protein_g) > 0) metaParts.push(`${Math.round(meal.protein_g)} g P`);
   if (Number(meal.fat_g) > 0) metaParts.push(`${Math.round(meal.fat_g)} g Y`);
   if (Number(meal.carbs_g) > 0) metaParts.push(`${Math.round(meal.carbs_g)} g K`);
-  if (meal.source === 'ai') metaParts.push('AI');
+  if (meal.source !== 'ai') metaParts.push('Manuel');
   info.appendChild(makeEl('p', 'meal-meta', metaParts.join(' · ')));
 
   headBtn.appendChild(info);
@@ -295,53 +564,15 @@ export function createExpandableMealCard({
   if (!isExpanded) return card;
 
   const detail = makeEl('div', 'history-meal-detail');
+  let isDirty = false;
 
-  // AI items breakdown (backward-compatible if empty/null)
-  const items = Array.isArray(meal.items) ? meal.items : [];
-  if (items.length > 0) {
-    const itemsUl = makeEl('ul', 'history-items-list');
-    items.forEach((it) => {
-      const li = makeEl('li', 'history-item-row');
-      const top = makeEl('div', 'history-item-top');
-      const label = it.portion ? `${it.name} · ${it.portion}` : it.name;
-      top.appendChild(makeEl('span', null, label));
-      top.appendChild(makeEl('strong', 'tabular', `${formatNumberTR(it.calories)} kcal`));
-      li.appendChild(top);
-      const itMeta = [];
-      if (Number(it.protein_g) > 0) itMeta.push(`${it.protein_g} g P`);
-      if (Number(it.fat_g) > 0) itMeta.push(`${it.fat_g} g Y`);
-      if (Number(it.carbs_g) > 0) itMeta.push(`${it.carbs_g} g K`);
-      if (itMeta.length > 0) {
-        li.appendChild(makeEl('span', 'history-item-meta', itMeta.join(' · ')));
-      }
-      itemsUl.appendChild(li);
-    });
-    detail.appendChild(itemsUl);
-  } else {
-    const hint = makeEl('p', 'empty-state', 'Besin kırılımı yok.');
-    hint.style.fontSize = '0.78rem';
-    hint.style.margin = '0';
-    detail.appendChild(hint);
-  }
+  const dirtyNotice = makeEl('p', 'meal-draft-dirty hidden', 'Kaydedilmemiş değişiklik var');
+  const markDirty = () => {
+    isDirty = true;
+    dirtyNotice.classList.remove('hidden');
+  };
 
-  if (meal.note) {
-    detail.appendChild(makeEl('p', 'history-meal-note', meal.note));
-  }
-
-  // Quick portion multipliers (no AI call)
-  const scaleRow = makeEl('div', 'history-scale-row');
-  scaleRow.appendChild(makeEl('span', 'history-scale-label', 'Porsiyon:'));
-  [0.5, 1.5, 2].forEach((factor) => {
-    const label = `×${String(factor).replace('.', ',')}`;
-    const btn = makeEl('button', 'history-scale-btn', label);
-    btn.type = 'button';
-    btn.disabled = isBusy;
-    btn.addEventListener('click', () => callbacks.onScaleMeal(meal, factor));
-    scaleRow.appendChild(btn);
-  });
-  detail.appendChild(scaleRow);
-
-  // Manual edit form
+  // Manual edit form inputs created up front so items editor can update totals live
   const editForm = makeEl('form', 'history-meal-edit-form');
   const nameLabel = makeEl('label', 'field');
   nameLabel.appendChild(makeEl('span', 'field-label', 'Öğün adı'));
@@ -375,6 +606,66 @@ export function createExpandableMealCard({
   numGrid.appendChild(carbF.wrap);
   editForm.appendChild(numGrid);
 
+  [nameInput, kcalF.inp, protF.inp, fatF.inp, carbF.inp].forEach((el) => {
+    el.addEventListener('input', markDirty);
+  });
+
+  // Editable items breakdown (draft only — saved on Kaydet)
+  const itemsEditor = createEditableItemsEditor({
+    items: Array.isArray(meal.items) ? meal.items : [],
+    isBusy,
+    emptyText: 'Besin kırılımı yok.',
+    onChange: (nextItems, { recalcTotals }) => {
+      markDirty();
+      if (recalcTotals) {
+        const sums = sumMealItems(nextItems);
+        kcalF.inp.value = String(sums.calories);
+        protF.inp.value = String(sums.protein_g);
+        fatF.inp.value = String(sums.fat_g);
+        carbF.inp.value = String(sums.carbs_g);
+      }
+    },
+  });
+  detail.appendChild(itemsEditor.element);
+
+  if (meal.note) {
+    detail.appendChild(makeEl('p', 'history-meal-note', meal.note));
+  }
+
+  // Quick meal-level portion multipliers:
+  // If clean (!isDirty), persist immediately as before; if draft has edits, scale draft safely.
+  const scaleRow = makeEl('div', 'history-scale-row');
+  scaleRow.appendChild(makeEl('span', 'history-scale-label', 'Porsiyon:'));
+  [0.5, 1.5, 2].forEach((factor) => {
+    const label = `×${String(factor).replace('.', ',')}`;
+    const btn = makeEl('button', 'history-scale-btn', label);
+    btn.type = 'button';
+    btn.disabled = isBusy;
+    btn.addEventListener('click', () => {
+      if (!isDirty) {
+        callbacks.onScaleMeal(meal, factor);
+        return;
+      }
+      const scaledItems = itemsEditor.getItems().map((it) => ({
+        ...it,
+        calories: Math.max(0, Math.round(it.calories * factor)),
+        protein_g: round1(it.protein_g * factor),
+        fat_g: round1(it.fat_g * factor),
+        carbs_g: round1(it.carbs_g * factor),
+      }));
+      itemsEditor.setItems(scaledItems);
+      kcalF.inp.value = String(Math.max(0, Math.round((Number(kcalF.inp.value) || 0) * factor)));
+      protF.inp.value = String(round1((Number(protF.inp.value) || 0) * factor));
+      fatF.inp.value = String(round1((Number(fatF.inp.value) || 0) * factor));
+      carbF.inp.value = String(round1((Number(carbF.inp.value) || 0) * factor));
+      markDirty();
+    });
+    scaleRow.appendChild(btn);
+  });
+  detail.appendChild(scaleRow);
+
+  editForm.appendChild(dirtyNotice);
+
   const actionsRow = makeEl('div', 'history-meal-actions');
   const delBtn = makeEl('button', 'btn--danger-soft', 'Sil');
   delBtn.type = 'button';
@@ -400,6 +691,7 @@ export function createExpandableMealCard({
       protein_g: protF.inp.value,
       fat_g: fatF.inp.value,
       carbs_g: carbF.inp.value,
+      items: itemsEditor.getItems(),
     });
   });
 

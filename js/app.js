@@ -29,9 +29,11 @@ import {
 import { renderWeightChart } from './charts.js';
 import {
   buildNoteAfterManualEdit,
+  createEditableItemsEditor,
   createExpandableMealCard,
   renderHistoryDetailView,
   renderHistoryListView,
+  sumMealItems,
 } from './historyPanel.js';
 
 const VALID_SPECIES_IDS = new Set(FISH_SPECIES.map((s) => s.id));
@@ -81,10 +83,17 @@ let historyBusy = false;
 let historyDepth = 0; // 0=closed, 1=list, 2=detail, 3=expanded meal
 let pendingHistoryPopSync = null;
 let lastAiParsedDraft = null;
+let aiItemsEditor = null;
+let aiItemsOpen = false;
+let aiItemsDirty = false;
 let macroDrawerOpen = false;
 let draftSteps = 0;
 let isCopyingYesterday = false;
 let copyCooldownTimer = null;
+let copyModalOpen = false;
+let copyModalPushedState = false;
+let copyModalSelectedIds = new Set();
+let portionTipOpen = false;
 
 const $ = (id) => document.getElementById(id);
 
@@ -235,8 +244,16 @@ const els = {
   waterQuickBtns: Array.from(document.querySelectorAll('[data-add-water]')),
 
   // Meal Adding & Quick-Add Favorites/Recent
+  portionTipBtn: $('portion-tip-btn'),
+  portionTipPopover: $('portion-tip-popover'),
   quickMealsSection: $('quick-meals-section'),
   copyYesterdayBtn: $('copy-yesterday-btn'),
+  copyYesterdayModal: $('copy-yesterday-modal'),
+  copyYesterdayCloseBtn: $('copy-yesterday-close-btn'),
+  copyYesterdayCancelBtn: $('copy-yesterday-cancel-btn'),
+  copyYesterdayConfirmBtn: $('copy-yesterday-confirm-btn'),
+  copyYesterdayToggleAll: $('copy-yesterday-toggle-all'),
+  copyYesterdayList: $('copy-yesterday-list'),
   quickMealsStrip: $('quick-meals-strip'),
   mealModeAi: $('meal-mode-ai'),
   mealModeManual: $('meal-mode-manual'),
@@ -253,6 +270,9 @@ const els = {
   aiPreviewProtein: $('ai-preview-protein'),
   aiPreviewFat: $('ai-preview-fat'),
   aiPreviewCarbs: $('ai-preview-carbs'),
+  aiItemsSection: $('ai-items-section'),
+  aiItemsToggleBtn: $('ai-items-toggle-btn'),
+  aiItemsDrawer: $('ai-items-drawer'),
   aiPreviewNote: $('ai-preview-note'),
   aiCancelBtn: $('ai-cancel-btn'),
 
@@ -1244,13 +1264,15 @@ async function runTodayUpdateMeal(meal, updates) {
     return;
   }
   await runTodayMealAction(async () => {
+    const nextItems = Array.isArray(updates.items) ? updates.items : meal.items;
     await store.updateMeal(meal.id, {
       name: updates.name,
       calories: kcal,
       protein_g: updates.protein_g,
       fat_g: updates.fat_g,
       carbs_g: updates.carbs_g,
-      note: buildNoteAfterManualEdit(meal, { ...updates, calories: kcal }),
+      items: nextItems,
+      note: buildNoteAfterManualEdit(meal, { ...updates, calories: kcal, items: nextItems }),
     });
     await refreshData();
     await reconcileAndRenderTargetShift();
@@ -1460,14 +1482,168 @@ async function handleToggleFavorite(meal) {
   }
 }
 
+function togglePortionTip(forceState = null) {
+  if (!els.portionTipBtn || !els.portionTipPopover) return;
+  const next = forceState === null ? !portionTipOpen : Boolean(forceState);
+  portionTipOpen = next;
+  els.portionTipPopover.classList.toggle('hidden', !next);
+  els.portionTipBtn.setAttribute('aria-expanded', String(next));
+}
+
+function autoGrowAiTextarea() {
+  const ta = els.aiMealInput;
+  if (!ta) return;
+  const maxHeight = 180;
+  ta.style.height = 'auto';
+  const needed = ta.scrollHeight;
+  if (needed > maxHeight) {
+    ta.style.height = `${maxHeight}px`;
+    ta.style.overflowY = 'auto';
+  } else {
+    ta.style.height = `${Math.max(76, needed)}px`;
+    ta.style.overflowY = 'hidden';
+  }
+}
+
+function resetAiTextarea() {
+  const ta = els.aiMealInput;
+  if (!ta) return;
+  ta.style.height = '';
+  ta.style.overflowY = 'hidden';
+}
+
+function hideCopyYesterdayModalDom() {
+  copyModalOpen = false;
+  if (els.copyYesterdayModal) {
+    els.copyYesterdayModal.classList.add('hidden');
+  }
+  if (!historyModalOpen) {
+    document.body.style.overflow = '';
+  }
+}
+
+function updateCopyYesterdayFooter() {
+  const meals = appData?.yesterdayMeals || [];
+  let selectedCount = 0;
+  let selectedKcal = 0;
+  meals.forEach((m) => {
+    if (copyModalSelectedIds.has(m.id)) {
+      selectedCount += 1;
+      selectedKcal += Math.round(Number(m.calories) || 0);
+    }
+  });
+
+  if (els.copyYesterdayToggleAll) {
+    const allSelected = meals.length > 0 && selectedCount === meals.length;
+    els.copyYesterdayToggleAll.textContent = allSelected ? 'Temizle' : 'Tümünü seç';
+    els.copyYesterdayToggleAll.classList.toggle('hidden', meals.length === 0);
+  }
+  if (els.copyYesterdayConfirmBtn) {
+    els.copyYesterdayConfirmBtn.disabled = isCopyingYesterday || selectedCount === 0;
+    els.copyYesterdayConfirmBtn.textContent =
+      selectedCount > 0
+        ? `Seçilenleri Kopyala (${selectedCount}) · ${formatNumberTR(selectedKcal)} kcal`
+        : 'Seçilenleri Kopyala';
+  }
+}
+
+function renderCopyYesterdayModal() {
+  if (!els.copyYesterdayList) return;
+  const meals = appData?.yesterdayMeals || [];
+  els.copyYesterdayList.textContent = '';
+
+  if (meals.length === 0) {
+    const empty = document.createElement('p');
+    empty.className = 'empty-state';
+    empty.textContent = 'Dün için kopyalanacak öğün kaydı bulunamadı.';
+    els.copyYesterdayList.appendChild(empty);
+    updateCopyYesterdayFooter();
+    return;
+  }
+
+  meals.forEach((meal) => {
+    const isChecked = copyModalSelectedIds.has(meal.id);
+    const label = document.createElement('label');
+    label.className = isChecked ? 'copy-meal-row is-checked' : 'copy-meal-row';
+
+    const checkbox = document.createElement('input');
+    checkbox.type = 'checkbox';
+    checkbox.checked = isChecked;
+    checkbox.addEventListener('change', () => {
+      if (checkbox.checked) {
+        copyModalSelectedIds.add(meal.id);
+      } else {
+        copyModalSelectedIds.delete(meal.id);
+      }
+      label.classList.toggle('is-checked', checkbox.checked);
+      updateCopyYesterdayFooter();
+    });
+
+    const textWrap = document.createElement('span');
+    textWrap.className = 'copy-meal-text';
+    const nameSpan = document.createElement('span');
+    nameSpan.className = 'copy-meal-name';
+    nameSpan.textContent = meal.name || 'Öğün';
+    const kcalSpan = document.createElement('span');
+    kcalSpan.className = 'copy-meal-kcal tabular';
+    kcalSpan.textContent = `${formatNumberTR(meal.calories)} kcal`;
+    textWrap.appendChild(nameSpan);
+    textWrap.appendChild(kcalSpan);
+
+    label.appendChild(checkbox);
+    label.appendChild(textWrap);
+    els.copyYesterdayList.appendChild(label);
+  });
+
+  updateCopyYesterdayFooter();
+}
+
+function openCopyYesterdayModal() {
+  if (isCopyingYesterday || historyTargetAddDate || !els.copyYesterdayModal) return;
+  const meals = appData?.yesterdayMeals || [];
+  copyModalSelectedIds = new Set(meals.map((m) => m.id));
+  copyModalOpen = true;
+  renderCopyYesterdayModal();
+  els.copyYesterdayModal.classList.remove('hidden');
+  document.body.style.overflow = 'hidden';
+  if (!copyModalPushedState) {
+    copyModalPushedState = true;
+    window.history.pushState({ aquariumCopyModal: true }, '');
+  }
+  if (els.copyYesterdayCloseBtn) els.copyYesterdayCloseBtn.focus();
+}
+
+function closeCopyYesterdayModal({ fromUserClick = false, afterClose = null } = {}) {
+  if (!copyModalOpen) {
+    if (typeof afterClose === 'function') afterClose();
+    return;
+  }
+  const shouldPop = copyModalPushedState;
+  copyModalPushedState = false;
+  hideCopyYesterdayModalDom();
+
+  if (fromUserClick && shouldPop) {
+    pendingHistoryPopSync = () => {
+      if (typeof afterClose === 'function') afterClose();
+    };
+    window.history.back();
+  } else if (typeof afterClose === 'function') {
+    afterClose();
+  }
+}
+
 async function handleCopyYesterdayMeals() {
   if (isCopyingYesterday || historyTargetAddDate) return;
-  const sourceMeals = appData?.yesterdayMeals || [];
+  const meals = appData?.yesterdayMeals || [];
+  const sourceMeals = meals.filter((m) => copyModalSelectedIds.has(m.id));
   if (sourceMeals.length === 0) return;
 
   isCopyingYesterday = true;
+  updateCopyYesterdayFooter();
+  if (els.copyYesterdayConfirmBtn) {
+    els.copyYesterdayConfirmBtn.textContent = 'Kopyalanıyor...';
+  }
   els.copyYesterdayBtn.disabled = true;
-  els.copyYesterdayBtn.textContent = 'Kopyalanıyor...';
 
   try {
     const prevMilestones = snapshotMilestones();
@@ -1488,15 +1664,21 @@ async function handleCopyYesterdayMeals() {
         els.copyYesterdayBtn.textContent = 'Dünkü Öğünleri Kopyala';
       }
     }, 4000);
-    showToast(`Dünkü ${res.copiedCount} öğün bugüne kopyalandı.`);
-    celebrateNewMilestones(prevMilestones);
-    switchTab('today');
+    closeCopyYesterdayModal({
+      fromUserClick: true,
+      afterClose: () => {
+        showToast(`${res.copiedCount} öğün bugüne kopyalandı.`);
+        celebrateNewMilestones(prevMilestones);
+        switchTab('today');
+      },
+    });
   } catch {
     els.copyYesterdayBtn.disabled = false;
     els.copyYesterdayBtn.textContent = 'Dünkü Öğünleri Kopyala';
     showToast('Dünkü öğünler kopyalanamadı. Lütfen tekrar dene.');
   } finally {
     isCopyingYesterday = false;
+    updateCopyYesterdayFooter();
   }
 }
 
@@ -1742,10 +1924,57 @@ async function handleResetAquarium() {
   }
 }
 
+function renderAiItemsToggle(count) {
+  if (!els.aiItemsToggleBtn || !els.aiItemsDrawer) return;
+  const caret = aiItemsOpen ? '▴' : '▾';
+  els.aiItemsToggleBtn.textContent = `İçerik · ${count} kalem ${caret}`;
+  els.aiItemsToggleBtn.setAttribute('aria-expanded', String(aiItemsOpen));
+  els.aiItemsDrawer.classList.toggle('hidden', !aiItemsOpen);
+}
+
+function resetAiItemsPreview() {
+  aiItemsEditor = null;
+  aiItemsOpen = false;
+  aiItemsDirty = false;
+  if (els.aiItemsDrawer) els.aiItemsDrawer.textContent = '';
+  if (els.aiItemsSection) els.aiItemsSection.classList.add('hidden');
+}
+
+function mountAiItemsPreview(items) {
+  if (!els.aiItemsSection || !els.aiItemsDrawer) return;
+  if (!Array.isArray(items) || items.length === 0) {
+    resetAiItemsPreview();
+    return;
+  }
+
+  aiItemsOpen = false;
+  aiItemsDirty = false;
+  els.aiItemsDrawer.textContent = '';
+  aiItemsEditor = createEditableItemsEditor({
+    items,
+    emptyText: 'Besin kırılımı yok.',
+    onChange: (nextItems, { recalcTotals }) => {
+      aiItemsDirty = true;
+      renderAiItemsToggle(nextItems.length);
+      if (recalcTotals) {
+        const sums = sumMealItems(nextItems);
+        els.aiPreviewKcal.value = String(sums.calories);
+        els.aiPreviewProtein.value = String(sums.protein_g);
+        els.aiPreviewFat.value = String(sums.fat_g);
+        els.aiPreviewCarbs.value = String(sums.carbs_g);
+      }
+    },
+  });
+  els.aiItemsDrawer.appendChild(aiItemsEditor.element);
+  renderAiItemsToggle(items.length);
+  els.aiItemsSection.classList.remove('hidden');
+}
+
 async function handleAiParse() {
   const text = els.aiMealInput.value.trim();
   els.aiNotice.classList.add('hidden');
   els.aiPreviewForm.classList.add('hidden');
+  resetAiItemsPreview();
 
   if (!text) {
     showToast('Önce ne yediğini kısaca yazabilir misin?');
@@ -1781,6 +2010,7 @@ async function handleAiParse() {
   els.aiPreviewProtein.value = String(d.total_protein_g);
   els.aiPreviewFat.value = String(d.total_fat_g);
   els.aiPreviewCarbs.value = String(d.total_carbs_g);
+  mountAiItemsPreview(lastAiParsedDraft.items);
 
   if (d.note) {
     els.aiPreviewNote.textContent = d.note;
@@ -2147,13 +2377,15 @@ async function runHistoryUpdateMeal(meal, updates) {
     return;
   }
   await runHistoryAction(async (dateKey) => {
+    const nextItems = Array.isArray(updates.items) ? updates.items : meal.items;
     await store.updateMeal(meal.id, {
       name: updates.name,
       calories: kcal,
       protein_g: updates.protein_g,
       fat_g: updates.fat_g,
       carbs_g: updates.carbs_g,
-      note: buildNoteAfterManualEdit(meal, { ...updates, calories: kcal }),
+      items: nextItems,
+      note: buildNoteAfterManualEdit(meal, { ...updates, calories: kcal, items: nextItems }),
     });
     await syncAfterHistoryMutation(dateKey);
     showToast('Öğün güncellendi.');
@@ -2225,7 +2457,53 @@ function bindEvents() {
       openHistoryToDate(returnDate);
     }
   });
-  els.copyYesterdayBtn.addEventListener('click', handleCopyYesterdayMeals);
+  els.copyYesterdayBtn.addEventListener('click', openCopyYesterdayModal);
+  if (els.copyYesterdayCloseBtn) {
+    els.copyYesterdayCloseBtn.addEventListener('click', () =>
+      closeCopyYesterdayModal({ fromUserClick: true })
+    );
+  }
+  if (els.copyYesterdayCancelBtn) {
+    els.copyYesterdayCancelBtn.addEventListener('click', () =>
+      closeCopyYesterdayModal({ fromUserClick: true })
+    );
+  }
+  if (els.copyYesterdayModal) {
+    els.copyYesterdayModal.addEventListener('click', (e) => {
+      if (e.target === els.copyYesterdayModal) closeCopyYesterdayModal({ fromUserClick: true });
+    });
+  }
+  if (els.copyYesterdayToggleAll) {
+    els.copyYesterdayToggleAll.addEventListener('click', () => {
+      const meals = appData?.yesterdayMeals || [];
+      if (copyModalSelectedIds.size === meals.length) {
+        copyModalSelectedIds.clear();
+      } else {
+        copyModalSelectedIds = new Set(meals.map((m) => m.id));
+      }
+      renderCopyYesterdayModal();
+    });
+  }
+  if (els.copyYesterdayConfirmBtn) {
+    els.copyYesterdayConfirmBtn.addEventListener('click', handleCopyYesterdayMeals);
+  }
+
+  // Portion tip (?) popover
+  if (els.portionTipBtn && els.portionTipPopover) {
+    els.portionTipBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      togglePortionTip();
+    });
+    els.portionTipPopover.addEventListener('click', (e) => e.stopPropagation());
+    document.addEventListener('click', () => {
+      if (portionTipOpen) togglePortionTip(false);
+    });
+  }
+
+  // Auto-grow AI meal textarea
+  if (els.aiMealInput) {
+    els.aiMealInput.addEventListener('input', autoGrowAiTextarea);
+  }
 
   // History (Geçmiş) Modal Triggers
   if (els.openHistoryBtn) {
@@ -2275,6 +2553,11 @@ function bindEvents() {
       const fn = pendingHistoryPopSync;
       pendingHistoryPopSync = null;
       fn();
+      return;
+    }
+    if (copyModalOpen && !e.state?.aquariumCopyModal) {
+      copyModalPushedState = false;
+      hideCopyYesterdayModalDom();
       return;
     }
     const nextDepth = Number(e.state?.aquariumHistoryDepth || 0);
@@ -2351,8 +2634,12 @@ function bindEvents() {
   }
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
-      if (isFullscreenAquarium) {
+      if (portionTipOpen) {
+        togglePortionTip(false);
+      } else if (isFullscreenAquarium) {
         closeFullscreenAquarium();
+      } else if (copyModalOpen) {
+        closeCopyYesterdayModal({ fromUserClick: true });
       } else if (historyModalOpen) {
         closeHistoryModal({ fromUserClick: true });
       } else {
@@ -2473,8 +2760,16 @@ function bindEvents() {
 
   // AI Parse & Preview Confirm
   els.aiParseBtn.addEventListener('click', handleAiParse);
+  if (els.aiItemsToggleBtn) {
+    els.aiItemsToggleBtn.addEventListener('click', () => {
+      aiItemsOpen = !aiItemsOpen;
+      const count = aiItemsEditor ? aiItemsEditor.getItems().length : 0;
+      renderAiItemsToggle(count);
+    });
+  }
   els.aiCancelBtn.addEventListener('click', () => {
     lastAiParsedDraft = null;
+    resetAiItemsPreview();
     els.aiPreviewForm.classList.add('hidden');
   });
   els.aiPreviewForm.addEventListener('submit', async (e) => {
@@ -2488,14 +2783,21 @@ function bindEvents() {
     let noteToSave = '';
     if (lastAiParsedDraft) {
       noteToSave = lastAiParsedDraft.note || '';
-      const origKcal = Number(lastAiParsedDraft.total_calories) || 0;
-      if (origKcal > 0 && Math.abs(kcal - origKcal) > 2) {
-        itemsToSave = scaleMealFields(
-          { items: lastAiParsedDraft.items },
-          kcal / origKcal
-        ).items;
+      if (aiItemsEditor) {
+        const draftItems = aiItemsEditor.getItems();
+        const origKcal = Number(lastAiParsedDraft.total_calories) || 0;
+        if (!aiItemsDirty && origKcal > 0 && Math.abs(kcal - origKcal) > 2) {
+          itemsToSave = scaleMealFields({ items: draftItems }, kcal / origKcal).items;
+        } else {
+          itemsToSave = draftItems;
+        }
       } else {
-        itemsToSave = lastAiParsedDraft.items || [];
+        const origKcal = Number(lastAiParsedDraft.total_calories) || 0;
+        if (origKcal > 0 && Math.abs(kcal - origKcal) > 2) {
+          itemsToSave = scaleMealFields({ items: lastAiParsedDraft.items }, kcal / origKcal).items;
+        } else {
+          itemsToSave = lastAiParsedDraft.items || [];
+        }
       }
     }
     const ok = await handleMealAdded(
@@ -2512,8 +2814,10 @@ function bindEvents() {
     );
     if (ok) {
       lastAiParsedDraft = null;
+      resetAiItemsPreview();
       els.aiPreviewForm.classList.add('hidden');
       els.aiMealInput.value = '';
+      resetAiTextarea();
     }
   });
 

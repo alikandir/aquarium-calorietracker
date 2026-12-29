@@ -266,6 +266,7 @@ Deno.serve(async (req: Request) => {
     'Varsayılan porsiyonlarda Türkiye ev ölçülerini baz al (abartılı tepeleme yerine silme/orta kaşık):',
     'Belirtilmedikçe yaklaşık 1 yemek kaşığı yoğurt = 25 g, 1 yemek kaşığı yulaf = 10 g, 1 yemek kaşığı tahin = 12 g gibi gerçekçi değerler kullan.',
     'Her kalemin portion alanına yaklaşık gramını mutlaka yaz (ör. "1 yemek kaşığı (~12 g)").',
+    'Bileşik yemekleri ve kullanılan yağ/sosları tek kalemde birleştirmek yerine ayrı ayrı items satırlarına böl (ör. "yarım muz" ayrı kalem; "zeytinyağlı soğan ve havuç sote" ise "Soğan", "Havuç", "Zeytinyağı" olarak ayrı kalemler halinde kendi calories, protein_g, fat_g ve carbs_g değerleriyle dönsün).',
     'Yanıtı yalnızca geçerli JSON olarak döndür.',
     'Beklenen JSON şeması:',
     '{',

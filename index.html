@@ -460,8 +460,28 @@
 
           <!-- Sub-tab: Öğün -->
           <article id="add-panel-meal" class="card add-subpanel">
-            <div class="card-header-row">
-              <h2 class="card-title">Öğün Ekle</h2>
+            <div class="card-header-row meal-card-header-row">
+              <div class="meal-title-tip-wrap">
+                <h2 class="card-title">Öğün Ekle</h2>
+                <button
+                  id="portion-tip-btn"
+                  type="button"
+                  class="portion-tip-btn"
+                  aria-label="Tartısız porsiyon ipucu"
+                  aria-expanded="false"
+                  aria-controls="portion-tip-popover"
+                >
+                  ?
+                </button>
+                <div
+                  id="portion-tip-popover"
+                  class="portion-tip-popover hidden"
+                  role="tooltip"
+                >
+                  <p>1 kepçe ≈ 150 ml · 1 yemek kaşığı ≈ 15 ml · 1 avuç içi et/tavuk ≈ 90–100 g · 1 yumruk ≈ 1 porsiyon</p>
+                  <p class="portion-guide__calm">Ev yemeklerinde göz kararı eklemek tamamen yeterli.</p>
+                </div>
+              </div>
               <div class="mode-switch" role="tablist" aria-label="Öğün ekleme yöntemi">
                 <button
                   id="meal-mode-ai"
@@ -494,17 +514,6 @@
               </div>
               <div id="quick-meals-strip" class="quick-meals-strip" role="list" aria-label="Favori ve son öğünler"></div>
             </div>
-
-            <!-- Gentle Collapsible Home-Cooking Portion Guide -->
-            <details id="portion-guide-details" class="portion-guide">
-              <summary class="portion-guide__summary">
-                <span>Tartısız porsiyon ipucu ▾</span>
-              </summary>
-              <div class="portion-guide__body">
-                <p>1 kepçe ≈ 150 ml · 1 yemek kaşığı ≈ 15 ml · 1 avuç içi et/tavuk ≈ 90–100 g · 1 yumruk ≈ 1 porsiyon</p>
-                <p class="portion-guide__calm">Ev yemeklerinde göz kararı eklemek tamamen yeterli.</p>
-              </div>
-            </details>
 
             <!-- AI Meal Input -->
             <div id="meal-ai-panel" class="meal-panel">
@@ -550,6 +559,18 @@
                     <span class="field-label">Karbonhidrat (g)</span>
                     <input id="ai-preview-carbs" type="number" inputmode="decimal" min="0" step="0.1" />
                   </label>
+                </div>
+                <div id="ai-items-section" class="ai-items-section hidden">
+                  <button
+                    id="ai-items-toggle-btn"
+                    type="button"
+                    class="macro-toggle-btn"
+                    aria-expanded="false"
+                    aria-controls="ai-items-drawer"
+                  >
+                    İçerik &middot; 0 kalem ▾
+                  </button>
+                  <div id="ai-items-drawer" class="ai-items-drawer hidden"></div>
                 </div>
                 <p id="ai-preview-note" class="preview-note hidden"></p>
                 <div class="btn-row-2">
@@ -1173,6 +1194,50 @@
               + Bu güne öğün ekle
             </button>
           </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Copy Yesterday Meal Selection Modal -->
+    <div
+      id="copy-yesterday-modal"
+      class="modal-backdrop hidden"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="copy-yesterday-title"
+    >
+      <div class="modal-sheet copy-modal-sheet">
+        <div class="modal-header">
+          <h2 id="copy-yesterday-title" class="modal-title">Dünkü Öğünleri Kopyala</h2>
+          <button
+            id="copy-yesterday-close-btn"
+            type="button"
+            class="icon-btn modal-close-btn"
+            aria-label="Kapat"
+          >
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+              <path d="M18 6 6 18M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+
+        <div class="modal-body copy-modal-body">
+          <div class="copy-modal-toolbar">
+            <span class="muted-meta">Bugüne kopyalanacak öğünleri seç</span>
+            <button id="copy-yesterday-toggle-all" type="button" class="inline-link-btn">
+              Temizle
+            </button>
+          </div>
+          <div id="copy-yesterday-list" class="copy-meal-list" role="group" aria-label="Dünkü öğünler"></div>
+        </div>
+
+        <div class="copy-modal-footer">
+          <button id="copy-yesterday-cancel-btn" type="button" class="btn btn--ghost">
+            Vazgeç
+          </button>
+          <button id="copy-yesterday-confirm-btn" type="button" class="btn btn--primary">
+            Seçilenleri Kopyala
+          </button>
         </div>
       </div>
     </div>
