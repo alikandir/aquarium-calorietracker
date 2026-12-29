@@ -3306,11 +3306,31 @@ input[type='range'] {
   gap: 8px;
 }
 
+.meal-accordion-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
 .history-meal-card {
   border-radius: 14px;
   background: var(--bg-surface);
   border: 1px solid var(--border-hairline);
   overflow: hidden;
+}
+
+.meal-card-head-row {
+  display: flex;
+  align-items: center;
+}
+
+.meal-card-head-row .history-meal-head {
+  flex: 1;
+  min-width: 0;
+}
+
+.meal-card-head-row .fav-btn {
+  margin-right: 4px;
 }
 
 .history-meal-head {

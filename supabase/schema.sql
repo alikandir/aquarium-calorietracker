@@ -42,9 +42,15 @@ create table if not exists public.meal_entries (
   fat_g numeric(6,1) not null default 0,
   carbs_g numeric(6,1) not null default 0,
   source text not null default 'manual' check (source in ('manual', 'ai')),
+  items jsonb not null default '[]'::jsonb,
+  note text,
   created_at timestamptz not null default now()
 );
 create index if not exists idx_meal_entries_user_date on public.meal_entries (user_id, log_date);
+
+-- If upgrading an existing database, run:
+-- alter table public.meal_entries add column if not exists items jsonb not null default '[]'::jsonb;
+-- alter table public.meal_entries add column if not exists note text;
 
 -- 4. water_entries (row-based for clean Undo)
 create table if not exists public.water_entries (

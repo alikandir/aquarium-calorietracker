@@ -5,7 +5,7 @@
  * are strictly NEVER cached.
  */
 
-const CACHE_NAME = 'aquarium-tracker-shell-v3';
+const CACHE_NAME = 'aquarium-tracker-shell-v4';
 
 const SHELL_ASSETS = [
   './',

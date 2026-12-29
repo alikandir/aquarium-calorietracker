@@ -1165,7 +1165,7 @@ export class DataStore {
       source = 'manual',
       log_date = null,
       items = [],
-      note = '',
+      note = null,
       created_at = null,
     },
     { currentAquariumState, currentTodayCalories = 0, dailyTarget = 1500 }
@@ -1173,7 +1173,8 @@ export class DataStore {
     const today = getTodayLocal();
     const targetDate = log_date || today;
     const cleanItems = sanitizeMealItems(items);
-    const cleanNote = typeof note === 'string' ? note.slice(0, 240) : '';
+    const trimmedNote = typeof note === 'string' ? note.trim().slice(0, 240) : '';
+    const cleanNote = trimmedNote.length > 0 ? trimmedNote : null;
     const baseEntry = {
       log_date: targetDate,
       name: (name || '').trim() || 'Öğün',
@@ -1262,7 +1263,10 @@ export class DataStore {
 
     const detailPatch = {};
     if (items !== undefined) detailPatch.items = sanitizeMealItems(items);
-    if (note !== undefined) detailPatch.note = typeof note === 'string' ? note.slice(0, 240) : '';
+    if (note !== undefined) {
+      const trimmedNote = typeof note === 'string' ? note.trim().slice(0, 240) : '';
+      detailPatch.note = trimmedNote.length > 0 ? trimmedNote : null;
+    }
 
     if (this.isDemo) {
       const idx = this.demoState.meal_entries.findIndex((m) => m.id === mealId);
@@ -1321,11 +1325,14 @@ export class DataStore {
       source: m?.source === 'ai' ? 'ai' : 'manual',
       created_at: new Date(baseTime + idx).toISOString(),
     }));
-    const fullRows = sourceMeals.map((m, idx) => ({
-      ...baseRows[idx],
-      items: sanitizeMealItems(m?.items),
-      note: typeof m?.note === 'string' ? m.note.slice(0, 240) : '',
-    }));
+    const fullRows = sourceMeals.map((m, idx) => {
+      const trimmedNote = typeof m?.note === 'string' ? m.note.trim().slice(0, 240) : '';
+      return {
+        ...baseRows[idx],
+        items: sanitizeMealItems(m?.items),
+        note: trimmedNote.length > 0 ? trimmedNote : null,
+      };
+    });
 
     let mealIds = [];
     if (this.isDemo) {

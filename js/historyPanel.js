@@ -221,6 +221,193 @@ export function renderHistoryListView({ appData, weekAvgEl, listEl, datePickerEl
   }
 }
 
+const MANUAL_EDIT_NOTE = 'Toplam elle güncellendi';
+
+/**
+ * Append "Toplam elle güncellendi" note only when a meal with item breakdown
+ * has its totals manually edited so items and totals never contradict silently.
+ */
+export function buildNoteAfterManualEdit(meal, updates) {
+  const existingNote = typeof meal?.note === 'string' ? meal.note.trim() : '';
+  const hasItems = Array.isArray(meal?.items) && meal.items.length > 0;
+  if (!hasItems) {
+    return existingNote.length > 0 ? existingNote : null;
+  }
+
+  const changed =
+    Math.round(Number(updates.calories) || 0) !== Math.round(Number(meal.calories) || 0) ||
+    Math.round((Number(updates.protein_g) || 0) * 10) !== Math.round((Number(meal.protein_g) || 0) * 10) ||
+    Math.round((Number(updates.fat_g) || 0) * 10) !== Math.round((Number(meal.fat_g) || 0) * 10) ||
+    Math.round((Number(updates.carbs_g) || 0) * 10) !== Math.round((Number(meal.carbs_g) || 0) * 10);
+
+  if (!changed) {
+    return existingNote.length > 0 ? existingNote : null;
+  }
+  if (existingNote.includes(MANUAL_EDIT_NOTE)) {
+    return existingNote;
+  }
+  return existingNote ? `${existingNote} · ${MANUAL_EDIT_NOTE}`.slice(0, 240) : MANUAL_EDIT_NOTE;
+}
+
+/**
+ * Shared clickable meal accordion card used by BOTH Bugün and Geçmiş.
+ * All AI text/notes are rendered with textContent (XSS-safe).
+ */
+export function createExpandableMealCard({
+  meal,
+  isExpanded,
+  isBusy,
+  extraHeadAction = null,
+  tagName = 'div',
+  callbacks,
+}) {
+  const card = makeEl(
+    tagName,
+    isExpanded ? 'history-meal-card is-expanded' : 'history-meal-card'
+  );
+
+  const headRow = extraHeadAction ? makeEl('div', 'meal-card-head-row') : null;
+  const headBtn = makeEl('button', 'history-meal-head');
+  headBtn.type = 'button';
+  headBtn.setAttribute('aria-expanded', String(isExpanded));
+
+  const info = makeEl('div', 'meal-info');
+  info.appendChild(makeEl('p', 'meal-name', meal.name || 'Öğün'));
+  const metaParts = [`${formatNumberTR(meal.calories)} kcal`];
+  if (Number(meal.protein_g) > 0) metaParts.push(`${Math.round(meal.protein_g)} g P`);
+  if (Number(meal.fat_g) > 0) metaParts.push(`${Math.round(meal.fat_g)} g Y`);
+  if (Number(meal.carbs_g) > 0) metaParts.push(`${Math.round(meal.carbs_g)} g K`);
+  if (meal.source === 'ai') metaParts.push('AI');
+  info.appendChild(makeEl('p', 'meal-meta', metaParts.join(' · ')));
+
+  headBtn.appendChild(info);
+  headBtn.appendChild(createChevronDownSvg());
+  headBtn.addEventListener('click', () => callbacks.onToggleMeal(meal.id));
+
+  if (headRow) {
+    headRow.appendChild(headBtn);
+    headRow.appendChild(extraHeadAction);
+    card.appendChild(headRow);
+  } else {
+    card.appendChild(headBtn);
+  }
+
+  if (!isExpanded) return card;
+
+  const detail = makeEl('div', 'history-meal-detail');
+
+  // AI items breakdown (backward-compatible if empty/null)
+  const items = Array.isArray(meal.items) ? meal.items : [];
+  if (items.length > 0) {
+    const itemsUl = makeEl('ul', 'history-items-list');
+    items.forEach((it) => {
+      const li = makeEl('li', 'history-item-row');
+      const top = makeEl('div', 'history-item-top');
+      const label = it.portion ? `${it.name} · ${it.portion}` : it.name;
+      top.appendChild(makeEl('span', null, label));
+      top.appendChild(makeEl('strong', 'tabular', `${formatNumberTR(it.calories)} kcal`));
+      li.appendChild(top);
+      const itMeta = [];
+      if (Number(it.protein_g) > 0) itMeta.push(`${it.protein_g} g P`);
+      if (Number(it.fat_g) > 0) itMeta.push(`${it.fat_g} g Y`);
+      if (Number(it.carbs_g) > 0) itMeta.push(`${it.carbs_g} g K`);
+      if (itMeta.length > 0) {
+        li.appendChild(makeEl('span', 'history-item-meta', itMeta.join(' · ')));
+      }
+      itemsUl.appendChild(li);
+    });
+    detail.appendChild(itemsUl);
+  } else {
+    const hint = makeEl('p', 'empty-state', 'Besin kırılımı yok.');
+    hint.style.fontSize = '0.78rem';
+    hint.style.margin = '0';
+    detail.appendChild(hint);
+  }
+
+  if (meal.note) {
+    detail.appendChild(makeEl('p', 'history-meal-note', meal.note));
+  }
+
+  // Quick portion multipliers (no AI call)
+  const scaleRow = makeEl('div', 'history-scale-row');
+  scaleRow.appendChild(makeEl('span', 'history-scale-label', 'Porsiyon:'));
+  [0.5, 1.5, 2].forEach((factor) => {
+    const label = `×${String(factor).replace('.', ',')}`;
+    const btn = makeEl('button', 'history-scale-btn', label);
+    btn.type = 'button';
+    btn.disabled = isBusy;
+    btn.addEventListener('click', () => callbacks.onScaleMeal(meal, factor));
+    scaleRow.appendChild(btn);
+  });
+  detail.appendChild(scaleRow);
+
+  // Manual edit form
+  const editForm = makeEl('form', 'history-meal-edit-form');
+  const nameLabel = makeEl('label', 'field');
+  nameLabel.appendChild(makeEl('span', 'field-label', 'Öğün adı'));
+  const nameInput = document.createElement('input');
+  nameInput.type = 'text';
+  nameInput.maxLength = 80;
+  nameInput.value = meal.name || '';
+  nameLabel.appendChild(nameInput);
+  editForm.appendChild(nameLabel);
+
+  const numGrid = makeEl('div', 'grid-2');
+  const makeNumField = (labelText, value, isInt = false) => {
+    const wrap = makeEl('label', 'field');
+    wrap.appendChild(makeEl('span', 'field-label', labelText));
+    const inp = document.createElement('input');
+    inp.type = 'number';
+    inp.inputMode = 'decimal';
+    inp.min = '0';
+    inp.step = isInt ? '1' : '0.1';
+    inp.value = String(value ?? 0);
+    wrap.appendChild(inp);
+    return { wrap, inp };
+  };
+  const kcalF = makeNumField('Kalori (kcal)', meal.calories, true);
+  const protF = makeNumField('Protein (g)', meal.protein_g);
+  const fatF = makeNumField('Yağ (g)', meal.fat_g);
+  const carbF = makeNumField('Karbonhidrat (g)', meal.carbs_g);
+  numGrid.appendChild(kcalF.wrap);
+  numGrid.appendChild(protF.wrap);
+  numGrid.appendChild(fatF.wrap);
+  numGrid.appendChild(carbF.wrap);
+  editForm.appendChild(numGrid);
+
+  const actionsRow = makeEl('div', 'history-meal-actions');
+  const delBtn = makeEl('button', 'btn--danger-soft', 'Sil');
+  delBtn.type = 'button';
+  delBtn.disabled = isBusy;
+  delBtn.addEventListener('click', () => callbacks.onDeleteMeal(meal));
+
+  const saveBtn = makeEl('button', 'btn btn--primary', 'Kaydet');
+  saveBtn.type = 'submit';
+  saveBtn.disabled = isBusy;
+  saveBtn.style.minHeight = '40px';
+  saveBtn.style.padding = '6px 16px';
+  saveBtn.style.fontSize = '0.86rem';
+
+  actionsRow.appendChild(delBtn);
+  actionsRow.appendChild(saveBtn);
+  editForm.appendChild(actionsRow);
+
+  editForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    callbacks.onUpdateMeal(meal, {
+      name: nameInput.value,
+      calories: kcalF.inp.value,
+      protein_g: protF.inp.value,
+      fat_g: fatF.inp.value,
+      carbs_g: carbF.inp.value,
+    });
+  });
+
+  detail.appendChild(editForm);
+  card.appendChild(detail);
+  return card;
+}
+
 /**
  * Render View 2: Selected Day Detail & Full Edit.
  */
@@ -371,146 +558,15 @@ export function renderHistoryDetailView({
   } else {
     const mealListEl = makeEl('div', 'history-meal-list');
     [...meals].forEach((meal) => {
-      const isExpanded = meal.id === expandedMealId;
-      const card = makeEl('div', isExpanded ? 'history-meal-card is-expanded' : 'history-meal-card');
-
-      const headBtn = makeEl('button', 'history-meal-head');
-      headBtn.type = 'button';
-      headBtn.setAttribute('aria-expanded', String(isExpanded));
-
-      const info = makeEl('div', 'meal-info');
-      info.appendChild(makeEl('p', 'meal-name', meal.name || 'Öğün'));
-      const metaParts = [`${formatNumberTR(meal.calories)} kcal`];
-      if (Number(meal.protein_g) > 0) metaParts.push(`${Math.round(meal.protein_g)} g P`);
-      if (Number(meal.fat_g) > 0) metaParts.push(`${Math.round(meal.fat_g)} g Y`);
-      if (Number(meal.carbs_g) > 0) metaParts.push(`${Math.round(meal.carbs_g)} g K`);
-      if (meal.source === 'ai') metaParts.push('AI');
-      info.appendChild(makeEl('p', 'meal-meta', metaParts.join(' · ')));
-
-      headBtn.appendChild(info);
-      headBtn.appendChild(createChevronDownSvg());
-      headBtn.addEventListener('click', () => callbacks.onToggleMeal(meal.id));
-      card.appendChild(headBtn);
-
-      if (isExpanded) {
-        const detail = makeEl('div', 'history-meal-detail');
-
-        // AI items breakdown (backward-compatible if empty)
-        const items = Array.isArray(meal.items) ? meal.items : [];
-        if (items.length > 0) {
-          const itemsUl = makeEl('ul', 'history-items-list');
-          items.forEach((it) => {
-            const li = makeEl('li', 'history-item-row');
-            const top = makeEl('div', 'history-item-top');
-            const label = it.portion ? `${it.name} · ${it.portion}` : it.name;
-            top.appendChild(makeEl('span', null, label));
-            top.appendChild(makeEl('strong', 'tabular', `${formatNumberTR(it.calories)} kcal`));
-            li.appendChild(top);
-            const itMeta = [];
-            if (Number(it.protein_g) > 0) itMeta.push(`${it.protein_g} g P`);
-            if (Number(it.fat_g) > 0) itMeta.push(`${it.fat_g} g Y`);
-            if (Number(it.carbs_g) > 0) itMeta.push(`${it.carbs_g} g K`);
-            if (itMeta.length > 0) {
-              li.appendChild(makeEl('span', 'history-item-meta', itMeta.join(' · ')));
-            }
-            itemsUl.appendChild(li);
-          });
-          detail.appendChild(itemsUl);
-        } else {
-          const hint = makeEl(
-            'p',
-            'empty-state',
-            'Kalem detayı kayıtlı değil; toplam değerleri aşağıdan düzenleyebilirsin.'
-          );
-          hint.style.fontSize = '0.78rem';
-          hint.style.margin = '0';
-          detail.appendChild(hint);
-        }
-
-        if (meal.note) {
-          detail.appendChild(makeEl('p', 'history-meal-note', meal.note));
-        }
-
-        // Quick portion multipliers (no AI call)
-        const scaleRow = makeEl('div', 'history-scale-row');
-        scaleRow.appendChild(makeEl('span', 'history-scale-label', 'Porsiyon:'));
-        [0.5, 1.5, 2].forEach((factor) => {
-          const label = `×${String(factor).replace('.', ',')}`;
-          const btn = makeEl('button', 'history-scale-btn', label);
-          btn.type = 'button';
-          btn.disabled = isBusy;
-          btn.addEventListener('click', () => callbacks.onScaleMeal(meal, factor));
-          scaleRow.appendChild(btn);
-        });
-        detail.appendChild(scaleRow);
-
-        // Manual edit form
-        const editForm = makeEl('form', 'history-meal-edit-form');
-        const nameLabel = makeEl('label', 'field');
-        nameLabel.appendChild(makeEl('span', 'field-label', 'Öğün adı'));
-        const nameInput = document.createElement('input');
-        nameInput.type = 'text';
-        nameInput.maxLength = 80;
-        nameInput.value = meal.name || '';
-        nameLabel.appendChild(nameInput);
-        editForm.appendChild(nameLabel);
-
-        const numGrid = makeEl('div', 'grid-2');
-        const makeNumField = (labelText, value, isInt = false) => {
-          const wrap = makeEl('label', 'field');
-          wrap.appendChild(makeEl('span', 'field-label', labelText));
-          const inp = document.createElement('input');
-          inp.type = 'number';
-          inp.inputMode = 'decimal';
-          inp.min = '0';
-          inp.step = isInt ? '1' : '0.1';
-          inp.value = String(value ?? 0);
-          wrap.appendChild(inp);
-          return { wrap, inp };
-        };
-        const kcalF = makeNumField('Kalori (kcal)', meal.calories, true);
-        const protF = makeNumField('Protein (g)', meal.protein_g);
-        const fatF = makeNumField('Yağ (g)', meal.fat_g);
-        const carbF = makeNumField('Karbonhidrat (g)', meal.carbs_g);
-        numGrid.appendChild(kcalF.wrap);
-        numGrid.appendChild(protF.wrap);
-        numGrid.appendChild(fatF.wrap);
-        numGrid.appendChild(carbF.wrap);
-        editForm.appendChild(numGrid);
-
-        const actionsRow = makeEl('div', 'history-meal-actions');
-        const delBtn = makeEl('button', 'btn--danger-soft', 'Sil');
-        delBtn.type = 'button';
-        delBtn.disabled = isBusy;
-        delBtn.addEventListener('click', () => callbacks.onDeleteMeal(meal));
-
-        const saveBtn = makeEl('button', 'btn btn--primary', 'Kaydet');
-        saveBtn.type = 'submit';
-        saveBtn.disabled = isBusy;
-        saveBtn.style.minHeight = '40px';
-        saveBtn.style.padding = '6px 16px';
-        saveBtn.style.fontSize = '0.86rem';
-
-        actionsRow.appendChild(delBtn);
-        actionsRow.appendChild(saveBtn);
-        editForm.appendChild(actionsRow);
-
-        editForm.addEventListener('submit', (e) => {
-          e.preventDefault();
-          callbacks.onUpdateMeal(meal, {
-            name: nameInput.value,
-            calories: kcalF.inp.value,
-            protein_g: protF.inp.value,
-            fat_g: fatF.inp.value,
-            carbs_g: carbF.inp.value,
-          });
-        });
-
-        detail.appendChild(editForm);
-        card.appendChild(detail);
-      }
-
-      mealListEl.appendChild(card);
+      mealListEl.appendChild(
+        createExpandableMealCard({
+          meal,
+          isExpanded: meal.id === expandedMealId,
+          isBusy,
+          tagName: 'div',
+          callbacks,
+        })
+      );
     });
     mealsSec.appendChild(mealListEl);
   }

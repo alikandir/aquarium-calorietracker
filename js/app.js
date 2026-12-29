@@ -27,7 +27,12 @@ import {
   getDecorMeta,
 } from './assets/decorRegistry.js';
 import { renderWeightChart } from './charts.js';
-import { renderHistoryDetailView, renderHistoryListView } from './historyPanel.js';
+import {
+  buildNoteAfterManualEdit,
+  createExpandableMealCard,
+  renderHistoryDetailView,
+  renderHistoryListView,
+} from './historyPanel.js';
 
 const VALID_SPECIES_IDS = new Set(FISH_SPECIES.map((s) => s.id));
 import { parseMealWithAI } from './aiMealParser.js';
@@ -70,6 +75,8 @@ let historyView = 'list'; // 'list' | 'detail'
 let historySelectedDate = null;
 let historyDayData = null;
 let historyExpandedMealId = null;
+let todayExpandedMealId = null;
+let todayMealBusy = false;
 let historyBusy = false;
 let historyDepth = 0; // 0=closed, 1=list, 2=detail, 3=expanded meal
 let pendingHistoryPopSync = null;
@@ -1100,6 +1107,23 @@ function renderQuickMealsStrip() {
     addBtn.appendChild(labelSpan);
     addBtn.appendChild(kcalSpan);
     addBtn.addEventListener('click', () => {
+      const mealKey = normalizeMealKey(meal.name, meal.calories);
+      const sourceMatch =
+        Array.isArray(meal.items) && meal.items.length > 0
+          ? meal
+          : (appData.recentMeals || []).find(
+              (r) =>
+                normalizeMealKey(r.name, r.calories) === mealKey &&
+                Array.isArray(r.items) &&
+                r.items.length > 0
+            ) || meal;
+      const clonedItems = Array.isArray(sourceMatch.items)
+        ? sourceMatch.items.map((it) => ({ ...it }))
+        : [];
+      const copiedNote =
+        typeof sourceMatch.note === 'string' && sourceMatch.note.trim().length > 0
+          ? sourceMatch.note.trim()
+          : null;
       handleMealAdded(
         {
           name: meal.name,
@@ -1107,8 +1131,10 @@ function renderQuickMealsStrip() {
           protein_g: meal.protein_g,
           fat_g: meal.fat_g,
           carbs_g: meal.carbs_g,
+          items: clonedItems,
+          note: copiedNote,
         },
-        'manual',
+        sourceMatch.source === 'ai' ? 'ai' : 'manual',
         { redirect: true, offerUndo: true }
       );
     });
@@ -1141,61 +1167,134 @@ function renderQuickMealsStrip() {
 function renderMealList() {
   const { todayMeals } = appData;
   els.mealList.textContent = '';
+  els.mealList.classList.add('meal-accordion-list');
   els.mealsCountLabel.textContent = `${todayMeals.length} kayıt`;
   els.mealEmptyState.classList.toggle('hidden', todayMeals.length > 0);
 
+  if (todayExpandedMealId && !todayMeals.some((m) => m.id === todayExpandedMealId)) {
+    todayExpandedMealId = null;
+  }
+
   [...todayMeals].reverse().forEach((meal) => {
-    const li = document.createElement('li');
-    li.className = 'meal-item';
-
-    const info = document.createElement('div');
-    info.className = 'meal-info';
-
-    const name = document.createElement('p');
-    name.className = 'meal-name';
-    name.textContent = meal.name || 'Öğün';
-
-    const meta = document.createElement('p');
-    meta.className = 'meal-meta';
-    const parts = [`${formatNumberTR(meal.calories)} kcal`];
-    if (Number(meal.protein_g) > 0) parts.push(`${Math.round(meal.protein_g)} g P`);
-    if (Number(meal.fat_g) > 0) parts.push(`${Math.round(meal.fat_g)} g Y`);
-    if (Number(meal.carbs_g) > 0) parts.push(`${Math.round(meal.carbs_g)} g K`);
-    if (meal.source === 'ai') parts.push('AI');
-    meta.textContent = parts.join(' · ');
-
-    info.appendChild(name);
-    info.appendChild(meta);
-
-    const actions = document.createElement('div');
-    actions.className = 'meal-actions';
-
     const isFav = Boolean(findFavoriteMatch(meal));
     const favBtn = document.createElement('button');
     favBtn.type = 'button';
     favBtn.className = isFav ? 'icon-btn fav-btn is-active' : 'icon-btn fav-btn';
     favBtn.setAttribute(
       'aria-label',
-      isFav ? `${name.textContent} öğününü favorilerden çıkar` : `${name.textContent} öğününü favorilere ekle`
+      isFav
+        ? `${meal.name || 'Öğün'} öğününü favorilerden çıkar`
+        : `${meal.name || 'Öğün'} öğününü favorilere ekle`
     );
     favBtn.innerHTML = createStarSvg(isFav);
-    favBtn.addEventListener('click', () => handleToggleFavorite(meal));
+    favBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      handleToggleFavorite(meal);
+    });
 
-    const delBtn = document.createElement('button');
-    delBtn.type = 'button';
-    delBtn.className = 'icon-btn';
-    delBtn.setAttribute('aria-label', `${name.textContent} öğününü sil`);
-    delBtn.innerHTML =
-      '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg>';
-    delBtn.addEventListener('click', () => handleDeleteMeal(meal.id));
-
-    actions.appendChild(favBtn);
-    actions.appendChild(delBtn);
-
-    li.appendChild(info);
-    li.appendChild(actions);
-    els.mealList.appendChild(li);
+    const cardEl = createExpandableMealCard({
+      meal,
+      isExpanded: meal.id === todayExpandedMealId,
+      isBusy: todayMealBusy,
+      extraHeadAction: favBtn,
+      tagName: 'li',
+      callbacks: {
+        onToggleMeal: (mealId) => {
+          todayExpandedMealId = todayExpandedMealId === mealId ? null : mealId;
+          renderMealList();
+        },
+        onScaleMeal: (m, factor) => runTodayScaleMeal(m, factor),
+        onUpdateMeal: (m, updates) => runTodayUpdateMeal(m, updates),
+        onDeleteMeal: (m) => runTodayDeleteMeal(m),
+      },
+    });
+    els.mealList.appendChild(cardEl);
   });
+}
+
+async function runTodayMealAction(fn, errorMsg) {
+  if (todayMealBusy) return;
+  todayMealBusy = true;
+  renderMealList();
+  try {
+    await fn();
+  } catch {
+    showToast(errorMsg);
+  } finally {
+    todayMealBusy = false;
+    renderMealList();
+  }
+}
+
+async function runTodayScaleMeal(meal, factor) {
+  await runTodayMealAction(async () => {
+    const scaled = scaleMealFields(meal, factor);
+    await store.updateMeal(meal.id, scaled);
+    await refreshData();
+    await reconcileAndRenderTargetShift();
+    const label = `×${String(factor).replace('.', ',')}`;
+    showToast(`Porsiyon ${label} olarak güncellendi (${formatNumberTR(scaled.calories)} kcal).`);
+  }, 'Porsiyon güncellenemedi.');
+}
+
+async function runTodayUpdateMeal(meal, updates) {
+  const kcal = Number(updates.calories);
+  if (!Number.isFinite(kcal) || kcal < 0) {
+    showToast('Lütfen geçerli bir kalori değeri gir.');
+    return;
+  }
+  await runTodayMealAction(async () => {
+    await store.updateMeal(meal.id, {
+      name: updates.name,
+      calories: kcal,
+      protein_g: updates.protein_g,
+      fat_g: updates.fat_g,
+      carbs_g: updates.carbs_g,
+      note: buildNoteAfterManualEdit(meal, { ...updates, calories: kcal }),
+    });
+    await refreshData();
+    await reconcileAndRenderTargetShift();
+    showToast('Öğün güncellendi.');
+  }, 'Öğün güncellenemedi.');
+}
+
+async function runTodayDeleteMeal(meal) {
+  const snapshot = {
+    log_date: meal.log_date,
+    name: meal.name,
+    calories: meal.calories,
+    protein_g: meal.protein_g,
+    fat_g: meal.fat_g,
+    carbs_g: meal.carbs_g,
+    source: meal.source,
+    items: Array.isArray(meal.items) ? meal.items.map((it) => ({ ...it })) : [],
+    note: typeof meal.note === 'string' && meal.note.trim().length > 0 ? meal.note.trim() : null,
+    created_at: meal.created_at || null,
+  };
+  await runTodayMealAction(async () => {
+    await store.deleteMeal(meal.id);
+    if (todayExpandedMealId === meal.id) todayExpandedMealId = null;
+    await refreshData();
+    await reconcileAndRenderTargetShift();
+    showToast('Öğün kaydı silindi.', 4200, {
+      label: 'Geri Al',
+      onClick: async () => {
+        try {
+          const { consumedKcal, dailyTarget } = getTodayTotals();
+          await store.addMeal(snapshot, {
+            currentAquariumState: appData.aquariumState,
+            currentTodayCalories: consumedKcal,
+            dailyTarget,
+          });
+          await refreshData();
+          await reconcileAndRenderTargetShift();
+          showToast('Öğün geri yüklendi.');
+        } catch {
+          showToast('Öğün geri yüklenemedi.');
+        }
+      },
+    });
+  }, 'Kayıt silinemedi, lütfen tekrar dene.');
 }
 
 function renderProgressTab() {
@@ -2054,6 +2153,7 @@ async function runHistoryUpdateMeal(meal, updates) {
       protein_g: updates.protein_g,
       fat_g: updates.fat_g,
       carbs_g: updates.carbs_g,
+      note: buildNoteAfterManualEdit(meal, { ...updates, calories: kcal }),
     });
     await syncAfterHistoryMutation(dateKey);
     showToast('Öğün güncellendi.');
@@ -2069,8 +2169,8 @@ async function runHistoryDeleteMeal(meal) {
     fat_g: meal.fat_g,
     carbs_g: meal.carbs_g,
     source: meal.source,
-    items: Array.isArray(meal.items) ? meal.items : [],
-    note: typeof meal.note === 'string' ? meal.note : '',
+    items: Array.isArray(meal.items) ? meal.items.map((it) => ({ ...it })) : [],
+    note: typeof meal.note === 'string' && meal.note.trim().length > 0 ? meal.note.trim() : null,
     created_at: meal.created_at || null,
   };
   await runHistoryAction(async (dateKey) => {
@@ -2406,7 +2506,7 @@ function bindEvents() {
         fat_g: els.aiPreviewFat.value,
         carbs_g: els.aiPreviewCarbs.value,
         items: itemsToSave,
-        note: noteToSave,
+        note: noteToSave || null,
       },
       'ai'
     );
@@ -2432,6 +2532,8 @@ function bindEvents() {
         protein_g: els.manualMealProtein.value,
         fat_g: els.manualMealFat.value,
         carbs_g: els.manualMealCarbs.value,
+        items: [],
+        note: null,
       },
       'manual'
     );
